@@ -1,0 +1,8 @@
+/* Design tokens with the Master Prompt names (7.1). Existing short names are mapped in Phase 5. */
+:root {
+  --primary: #0D5C6A; --primaryPressed: #0A4955; --aqua: #26B3BD; --tealTint: #E8F6F7;
+  --accent: #F97E4E; --accentTint: #FFF1EA; --star: #F5B73B;
+  --surface: #FFFFFF; --slate: #55666C; --line: #E3ECEE;
+  --success: #16A34A; --successTint: #E7F6EC; --warning: #D97706; --warningTint: #FEF3C7;
+  --error: #DC2626; --errorTint: #FDECEC;
+}

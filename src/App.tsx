@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState, FormEvent} from 'react';
-import {getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut, User} from 'firebase/auth';
+import {onAuthStateChanged, signInWithEmailAndPassword, signOut, User} from 'firebase/auth';
 import gsap from 'gsap';
 import {LayoutDashboard, Stethoscope, Users, CalendarCheck, ImageUp, Settings as Cog, LogOut, ShieldCheck, Mail, Lock, Eye, EyeOff, ChevronDown, Bell, Search, PanelLeftClose, PanelLeftOpen, History} from 'lucide-react';
 import {auth, ADMIN_EMAIL, firebaseReady} from './firebase';
 import {useList, str, Typewriter, Avatar, Pill, fmt} from './lib';
 import {useSmoothScroll, useCursorFx, useReveal, useScale} from './cinema';
+import {ensureDatabase} from './init';
 import AnimatedLogo from './brand/AnimatedLogo';
 import {Dashboard, Professionals, Patients, Appointments, Media, Activity, Settings, Focus} from './pages';
 import {Integrations} from './integrations';
@@ -49,6 +50,8 @@ function Shell({user}: {user: User}) {
   const [page, setPage] = useState<Page>('dashboard'); const [focus, setFocus] = useState<Focus>(null); const [menu, setMenu] = useState(false); const [bell, setBell] = useState(false); const [out, setOut] = useState(false); const [mini, setMini] = useState(false); const [q, setQ] = useState('');
   const pros = useList('professionals').items || [], pats = useList('patients').items || [], aps = useList('appointments').items || []; const sr = useRef<HTMLInputElement>(null);
   useSmoothScroll(); useCursorFx(); useReveal(page); const [curtain, setCurtain] = useState(true); useEffect(() => { const t = setTimeout(() => setCurtain(false), 1700); return () => clearTimeout(t); }, []);
+  const [initErr, setInitErr] = useState('');
+  useEffect(() => { ensureDatabase().catch((e: Error) => setInitErr(e.message)); }, []);
   const pend = pros.filter(x => x.status === 'PENDING'); const todayA = aps.filter(a => a.date === new Date().toISOString().slice(0, 10) && a.status !== 'CANCELLED').length;
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); sr.current?.focus(); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   const go = (p: string, id?: string) => { setPage(p as Page); setFocus(id ? {id, tick: Date.now()} : null); setMenu(false); setBell(false); setQ(''); };
@@ -71,6 +74,7 @@ function Shell({user}: {user: User}) {
         {bell && <div className="dropdown wide right"><p className="dh">Pending approvals</p>{pend.length === 0 ? <p className="muted pad">You are all caught up.</p> : pend.slice(0, 6).map(r => <button key={r.id} onClick={() => go('professionals', r.id)}><Avatar name={str(r.fullName)} url={str(r.photoUrl)} size={30}/><span><b>{str(r.fullName)}</b><small>{str(r.specialty)} · {fmt(r.createdAt)}</small></span><Pill s="PENDING"/></button>)}</div>}</div>
         <div className="menuwrap"><button className="user" onClick={() => { setMenu(!menu); setBell(false); }}><span className="av">{(user.email || 'A')[0].toUpperCase()}</span><span className="uemail">{user.email}</span><ChevronDown size={16} className={menu ? 'flip' : ''}/></button>
           {menu && <div className="dropdown right"><button onClick={() => go('settings')}><Cog size={16}/>Settings</button><button className="bad" onClick={logout}><LogOut size={16}/>Log out</button></div>}</div></div></header>
+      {initErr && <div className="alert">Database setup failed: {initErr}. Publish firebase/database.rules.json in Firebase Console, then reload.</div>}
       <div key={page} className="view">{page === 'dashboard' && <Dashboard go={go}/>}{page === 'professionals' && <Professionals focus={focus}/>}{page === 'patients' && <Patients focus={focus}/>}
         {page === 'appointments' && <Appointments focus={focus}/>}{page === 'media' && <Media/>}{page === 'activity' && <Activity/>}{page === 'integrations' && <Integrations/>}{page === 'settings' && <Settings/>}</div></main>
     {curtain && <div className="curtain"><AnimatedLogo mode="assemble" size={220}/><img src="/brand/logos/wordmark-onDark@2x.png" alt="" width={320}/></div>}
@@ -82,10 +86,11 @@ export default function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined); const [splash, setSplash] = useState(true);
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async u => {
-      if (!u || (u.email || '').toLowerCase() !== ADMIN_EMAIL) { setUser(null); return; }
+      if (!u) { setUser(null); return; }
       try {
-        const token = await getIdTokenResult(u, true);
-        setUser(token.claims.role === 'admin' ? u : null);
+        const token = await u.getIdTokenResult(true);
+        const allowed = (u.email || '').toLowerCase() === ADMIN_EMAIL || token.claims.role === 'admin';
+        setUser(allowed ? u : null);
       } catch { setUser(null); }
     });
     return unsub;

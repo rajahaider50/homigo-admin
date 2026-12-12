@@ -1,0 +1,19 @@
+{
+  "rules": {
+    ".read": "auth != null && (auth.token.email === 'admin@gmail.com' || auth.token.role === 'admin')",
+    ".write": "auth != null && (auth.token.email === 'admin@gmail.com' || auth.token.role === 'admin')",
+
+    "settings": { "app": { ".read": "auth != null" } },
+    "config": { ".read": "auth != null" },
+    "presence": {
+      ".read": "auth != null",
+      "$uid": { ".write": "auth != null && auth.uid === $uid" }
+    },
+    "liveActivity": {
+      "$id": {
+        ".write": "auth != null && !data.exists()",
+        ".validate": "newData.hasChildren(['text', 'type', 'at'])"
+      }
+    }
+  }
+}

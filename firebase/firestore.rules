@@ -1,0 +1,94 @@
+rules_version = '2';
+// Homigo Care. Status: written from Master Prompt 4.1, NOT yet emulator-tested (Phase 2).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && (request.auth.token.get('role', '') == 'admin'
+        || request.auth.token.get('email', '') == 'admin@gmail.com');
+    }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function hasRole(r) { return signedIn() && request.auth.token.get('role', '') == r; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function serverOnly(c) { return c in ['secrets', 'otpSessions', 'rateLimits']; }
+
+    // Admin: full access, except server-only collections. Audit logs are append-only.
+    match /{coll}/{rest=**} {
+      allow read, create: if isAdmin() && !serverOnly(coll);
+      allow update, delete: if isAdmin() && !serverOnly(coll) && coll != 'auditLogs';
+    }
+
+    match /professionals/{uid} {
+      allow read: if isMe(uid) || (signedIn() && resource.data.status == 'APPROVED');
+      allow create: if isMe(uid) && hasRole('professional')
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.get('avgRating', 0) == 0
+        && request.resource.data.get('totalRatings', 0) == 0;
+      allow update: if isMe(uid)
+        && !changed().hasAny(['avgRating', 'totalRatings'])
+        && (!changed().hasAny(['status', 'rejectionReason', 'suspendReason'])
+          || (resource.data.status == 'REJECTED' && request.resource.data.status == 'PENDING'));
+    }
+
+    match /patients/{uid} {
+      allow read: if isMe(uid);
+      allow create: if isMe(uid) && hasRole('patient') && request.resource.data.status == 'ACTIVE';
+      allow update: if isMe(uid) && !changed().hasAny(['status']);
+      match /familyMembers/{memberId} {
+        allow read, write: if isMe(uid);
+      }
+    }
+
+    match /appointments/{id} {
+      allow read: if signedIn() && (resource.data.patientId == request.auth.uid
+        || resource.data.professionalId == request.auth.uid);
+      allow create: if hasRole('patient')
+        && request.resource.data.patientId == request.auth.uid
+        && request.resource.data.status == 'PENDING'
+        && get(/databases/$(database)/documents/professionals/$(request.resource.data.professionalId)).data.status == 'APPROVED';
+      allow update: if signedIn()
+        && !changed().hasAny(['patientId', 'professionalId', 'bookingId'])
+        && (
+          // patient: cancel, reschedule, or attach a rating
+          (resource.data.patientId == request.auth.uid && (
+            (resource.data.status in ['PENDING', 'CONFIRMED'] && request.resource.data.status in ['CANCELLED', 'PENDING'])
+            || (resource.data.status == 'COMPLETED' && changed().hasOnly(['rating', 'updatedAt']))))
+          // professional: accept, decline, cancel, complete
+          || (resource.data.professionalId == request.auth.uid && (
+            (resource.data.status == 'PENDING' && request.resource.data.status in ['CONFIRMED', 'DECLINED', 'CANCELLED'])
+            || (resource.data.status == 'CONFIRMED' && request.resource.data.status in ['COMPLETED', 'CANCELLED'])))
+        );
+    }
+
+    // A slot lock that already exists cannot be created again, so double booking fails.
+    match /slotLocks/{lockId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.patientId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.patientId == request.auth.uid;
+      allow delete: if signedIn() && (resource.data.patientId == request.auth.uid
+        || resource.data.professionalId == request.auth.uid);
+    }
+
+    match /reviews/{appointmentId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.patientId == request.auth.uid
+        && get(/databases/$(database)/documents/appointments/$(appointmentId)).data.patientId == request.auth.uid
+        && get(/databases/$(database)/documents/appointments/$(appointmentId)).data.status == 'COMPLETED';
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.toUid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if signedIn() && resource.data.toUid == request.auth.uid && changed().hasOnly(['read']);
+    }
+
+    match /settings/app { allow read: if signedIn(); }
+    match /config/{id} { allow read: if signedIn(); }
+    match /auditLogs/{id} {
+      allow create: if signedIn() && request.resource.data.actorUid == request.auth.uid;
+    }
+  }
+}

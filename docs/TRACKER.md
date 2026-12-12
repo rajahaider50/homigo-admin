@@ -1,27 +1,44 @@
-# Homigo Care feature tracker
+# Homigo Care project tracker
 
-Status values: TODO · WIP · DONE · VERIFIED · NOT VERIFIED.
+Status values: `[x]` verified in this session, `[~]` code ready / owner check pending, `[ ]` todo, `NOT VERIFIED` not run or blocked by missing external setup.
 
-| ID | Feature | Project | Status | Done in file / evidence |
-|---|---|---|---|---|
-| INF-01 | Firebase client config and RTDB rules | admin/firebase | WIP | `src/firebase.ts`, `database.rules.json`; emulator rules NOT VERIFIED |
-| INF-02 | Initialize system + seed + reset | admin/api | TODO | Requires server-only Admin SDK |
-| INF-03 | OTP send/verify + custom token | admin/api | TODO | Requires Vercel server function |
-| INF-04 | WhatsApp adapter | admin/api | NOT VERIFIED | Owner API/snippet not supplied; Demo Mode documented |
-| INF-05 | Signed Cloudinary uploads/private URLs | admin/api | NOT VERIFIED | Current admin media upload is unsigned prototype path |
-| INF-06 | EmailJS notifications | admin/api | NOT VERIFIED | Credentials and server adapter not supplied |
-| INF-07 | Health endpoint + setup wizard | admin | WIP | `src/pages.tsx` Integrations page; external checks are informational |
-| INF-08 | Vercel config and env checklist | admin | DONE | `vercel.json`, `.env.example`, `docs/SETUP_CHECKLIST.md` |
-| INF-09 | Shared tokens/i18n/native bridge | shared/mobile | TODO | Mobile projects are not present in this repository |
-| A1 | Admin login | admin | WIP | `src/App.tsx`; email gate and lockout; custom claim check added |
-| A2 | Dashboard | admin | DONE | `src/pages.tsx` |
-| A3-A5 | Professional queue/detail/status | admin | DONE | `src/pages.tsx` |
-| A6 | Patients | admin | DONE | `src/pages.tsx` |
-| A7 | Appointments | admin | DONE | `src/pages.tsx` |
-| A8 | Settings | admin | WIP | `src/pages.tsx`; app content persists to RTDB |
-| A9 | Integrations/setup | admin | WIP | `src/pages.tsx`; live service actions NOT VERIFIED |
-| A10 | Activity log | admin | DONE | `src/pages.tsx` |
-| D1-D9 | Professional app | mobile | TODO | Not part of the checked-out admin repository |
-| P1-P12 | Patient app | mobile | TODO | Not part of the checked-out admin repository |
-| QA-01 | Rules/unit/manual tests | all | NOT VERIFIED | No Firebase emulator, Android SDK, or mobile source in this repo |
-| REL-01 | APKs + admin URL | all | NOT VERIFIED | Flutter projects and deployment credentials unavailable in this session |
+## Owner phase plan
+
+- [~] 1. Setup, rules, auto-create, checklist
+- [ ] 2. Firestore migration, `types.ts`, rule tests
+- [ ] 3. Server API: bootstrap/seed/reset, health, admin status actions, `/api/review`
+- [ ] 4. OTP + WhatsApp, signed uploads, EmailJS, notify, secrets
+- [ ] 5. Admin screens A1-A10 complete
+- [ ] 6. Admin live on Vercel
+- [ ] 7. Professional app D1-D4
+- [ ] 8. Professional app D5-D9 + APK
+- [ ] 9. Patient app P1-P6
+- [ ] 10. Patient app P7-P12 + APK
+- [ ] 11. Final QA and pitch rehearsal
+
+## Current repository scope
+
+| ID | Feature | Status | Evidence / location |
+|---|---|---|---|
+| INF-01 | Firebase client config, RTDB rules, Firestore rules/indexes | [~] | `firebase/`, `src/firebase.ts`; live rules NOT VERIFIED |
+| INF-02 | Auto-create missing RTDB config nodes | [~] | `src/init.ts`; live Firebase NOT VERIFIED |
+| INF-03 | Firestore migration and shared `types.ts` | [ ] | Phase 2 |
+| INF-04 | Vercel server API | [ ] | Phase 3 |
+| INF-05 | OTP / WhatsApp adapter | NOT VERIFIED | Owner JS adapter not supplied |
+| INF-06 | Signed Cloudinary / EmailJS notifications | NOT VERIFIED | Phase 4 |
+| A1 | Admin login | [~] | `src/App.tsx`; live auth NOT VERIFIED |
+| A2 | Dashboard | [~] | `src/pages.tsx`; live data NOT VERIFIED |
+| A3-A5 | Professional queue/detail/status | [~] | `src/pages.tsx`; atomic server action NOT VERIFIED |
+| A6 | Patients | [~] | `src/pages.tsx` |
+| A7 | Appointments | [~] | `src/pages.tsx`; slot lock migration pending |
+| A8 | Settings | [~] | `src/pages.tsx` |
+| A9 | Integrations and setup surface | [~] | `src/integrations.tsx` |
+| A10 | Activity log | [~] | `src/pages.tsx` |
+| D1-D9 | Professional Android app | [ ] | Kotlin/Compose project not started |
+| P1-P12 | Patient Android app | [ ] | Kotlin/Compose project not started |
+| QA-01 | Emulator/rules/manual tests | NOT VERIFIED | Firebase emulator and real Android device not run |
+| REL-01 | APKs and Vercel URL | NOT VERIFIED | Build/deploy credentials not run |
+
+## Delivery gate
+
+Do not start Phase 2 until the owner explicitly confirms that Phase 1 has been deployed/tested and asks to start Phase 2.

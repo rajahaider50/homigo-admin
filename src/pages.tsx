@@ -216,7 +216,7 @@ export function Activity() {
 export function Settings() {
   const app = useObject('settings/app'); const [f, setF] = useState<Record<string, string>>({}); const [saved, setSaved] = useState(''); const [pw, setPw] = useState({cur: '', n: '', c: ''}); const [pm, setPm] = useState<{ok: boolean; t: string} | null>(null);
   useEffect(() => { if (app) setF(Object.fromEntries(Object.entries(app).map(([k, v]) => [k, str(v)]))); }, [app]);
-  async function saveApp(e: FormEvent) { e.preventDefault(); await put('settings/app', {...f, updatedAt: Date.now()}); await log('App settings updated', 'settings'); setSaved('Saved'); setTimeout(() => setSaved(''), 2000); }
+  async function saveApp(e: FormEvent) { e.preventDefault(); const {emergencyNumber = '', disclaimerEn = '', disclaimerUr = '', maintenanceMessage = ''} = f; await put('settings/app', {emergencyNumber, disclaimerEn, disclaimerUr, maintenanceMessage, updatedAt: Date.now()}); await log('App settings updated', 'settings'); setSaved('Saved'); setTimeout(() => setSaved(''), 2000); }
   async function changePw(e: FormEvent) { e.preventDefault(); setPm(null);
     if (pw.n.length < 8 || !/\d/.test(pw.n)) return setPm({ok: false, t: 'New password needs at least 8 characters and one number.'}); if (pw.n !== pw.c) return setPm({ok: false, t: 'Passwords do not match.'});
     try { const u = auth.currentUser!; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pw.cur)); await updatePassword(u, pw.n); await log('Admin password changed', 'settings'); setPm({ok: true, t: 'Password updated.'}); setPw({cur: '', n: '', c: ''}); } catch { setPm({ok: false, t: 'Current password is incorrect, or sign in again and retry.'}); } }
