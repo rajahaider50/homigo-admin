@@ -11,7 +11,7 @@
  },
  "dependencies": {
   "firebase": "^11.0.0",
-  "firebase-admin": "^14.6.0",
+  "firebase-admin": "^13.10.0",
   "gsap": "^3.12.5",
   "lenis": "^1.1.14",
   "lucide-react": "^0.468.0",
