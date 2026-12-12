@@ -4,8 +4,8 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 
 ## Owner phase plan
 
-- [~] 1. Setup, rules, auto-create, checklist
-- [ ] 2. Firestore migration, `types.ts`, rule tests
+- [~] 1. Setup, rules, auto-create, checklist — live deployment in progress
+- [~] 2. Firestore migration, `types.ts`, rule tests — typed adapter and contract check added; emulator/live rules pending
 - [ ] 3. Server API: bootstrap/seed/reset, health, admin status actions, `/api/review`
 - [ ] 4. OTP + WhatsApp, signed uploads, EmailJS, notify, secrets
 - [ ] 5. Admin screens A1-A10 complete
@@ -23,7 +23,8 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | INF-01 | Firebase client config, RTDB rules, Firestore rules/indexes | [~] | `firebase/`, `src/firebase.ts`; live rules NOT VERIFIED |
 | INF-02 | Auto-create missing RTDB config nodes | [~] | `src/init.ts`; live Firebase NOT VERIFIED |
 | INF-06 | Global live status/error console and phase health runner | [x] | `src/status.tsx`, mounted in `src/App.tsx`, Settings controls; build verified, live Firebase check owner-run |
-| INF-03 | Firestore migration and shared `types.ts` | [ ] | Phase 2 |
+| INF-03 | Firestore migration and shared `types.ts` | [~] | `src/types.ts`, `src/firestore.ts`, Firestore client initialized; existing screens remain RTDB until controlled data migration |
+| INF-07 | Firestore contract verification | [~] | `npm run phase2:check` passed: 9 rule sections and 9 indexes; emulator allow/deny tests NOT VERIFIED |
 | INF-04 | Vercel server API | [ ] | Phase 3 |
 | INF-05 | OTP / WhatsApp adapter | NOT VERIFIED | Owner JS adapter not supplied |
 | INF-06 | Signed Cloudinary / EmailJS notifications | NOT VERIFIED | Phase 4 |
@@ -39,7 +40,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | D1-D9 | Professional Android app | [ ] | Kotlin/Compose project not started |
 | P1-P12 | Patient Android app | [ ] | Kotlin/Compose project not started |
 | QA-01 | Emulator/rules/manual tests | NOT VERIFIED | Firebase emulator and real Android device not run |
-| REL-01 | APKs and Vercel URL | NOT VERIFIED | Build/deploy credentials not run |
+| REL-01 | APKs and Vercel URL | NOT VERIFIED | Production build passed; Vercel deployment in progress |
 
 ## Delivery gate
 

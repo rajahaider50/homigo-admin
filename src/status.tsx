@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useState} from 'react';
 import {AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Circle, Terminal, X} from 'lucide-react';
 import {get, ref} from 'firebase/database';
-import {auth, db, firebaseReady} from './firebase';
+import {doc, getDoc} from 'firebase/firestore';
+import {auth, db, firestore, firestoreReady, firebaseReady} from './firebase';
 import {ensureDatabase} from './init';
 
 type Level = 'info' | 'success' | 'error';
@@ -35,8 +36,10 @@ export async function runPhaseCheck(which: 'Phase 1' | 'Phase 2'): Promise<Phase
       const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firebase auth, RTDB access and required default settings are healthy.', at: Date.now()};
       phases[which] = result; reportStatus('success', 'Phase 1 check passed', result.message); notify(); return result;
     }
-    const result = {phase: which, state: 'NOT VERIFIED' as PhaseState, message: 'Phase 2 is not started.', detail: 'Firestore migration, deployed security rules and emulator rule tests are not verified. Start only after the owner confirms the Phase 1 deploy/test gate.', at: Date.now()};
-    phases[which] = result; reportStatus('info', 'Phase 2 remains not verified', result.detail); notify(); return result;
+    if (!firestoreReady || !auth.currentUser) throw new Error('Firestore client is not configured or the admin session is not authenticated.');
+    await getDoc(doc(firestore, 'settings/app'));
+    const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firestore client is configured and the signed-in admin can read settings/app.', detail: 'Security rules emulator tests still require the Firebase Emulator Suite; migration of live records remains a separate controlled step.', at: Date.now()};
+    phases[which] = result; reportStatus('success', 'Phase 2 Firestore connectivity passed', result.message); notify(); return result;
   } catch (e) {
     const result = {phase: which, state: 'ERROR' as PhaseState, message: (e as Error).message || 'Health check failed.', at: Date.now()};
     phases[which] = result; reportStatus('error', `${which} check failed`, result.message); notify(); return result;

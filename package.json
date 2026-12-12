@@ -3,9 +3,10 @@
  "private": true,
  "version": "1.0.0",
  "type": "module",
- "scripts": {
+  "scripts": {
   "dev": "vite",
   "build": "tsc --noEmit && vite build",
+  "phase2:check": "node scripts/verify-firestore-contract.mjs",
   "preview": "vite preview"
  },
  "dependencies": {
