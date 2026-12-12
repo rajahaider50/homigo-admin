@@ -24,21 +24,19 @@ This repository contains the Admin Panel prototype. It is a school-pitch prototy
 
 ## Cloudinary
 
-1. Create a free Cloudinary account and an unsigned upload preset for the prototype only.
+1. Create a Cloudinary account and configure an upload preset appropriate for the intended environment.
 2. Put only the cloud name and preset name in Vercel `VITE_*` variables.
 3. Do not put the API secret in the browser. Private document uploads and signed URLs require the Vercel server API from the master prompt; this repository marks that work NOT VERIFIED until the owner provides the server credentials.
 
 ## EmailJS / WhatsApp / Vercel API
 
-The master prompt requires a server-only Vercel API for OTP, signed uploads, notifications, bootstrap and admin-only actions. The repository currently has no server credentials or owner WhatsApp adapter snippet, so Demo Mode and these server flows remain NOT VERIFIED. Provide the owner answers from §17 of the master prompt before wiring live WhatsApp.
+The Vercel API now provides health, protected bootstrap, protected status actions, protected review writes, and a locked reset endpoint. Add `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_API_SECRET` as Vercel server-only variables before calling protected routes. WhatsApp and EmailJS remain NOT VERIFIED until their provider adapters and secrets are configured.
 
-## Demo defaults
+## Production defaults
 
-- Demo Mode: ON.
-- Demo OTP: `123456`.
-- Demo phones: `0300-1234567`, `0301-7654321`, `0302-1112223`.
-- Emergency number: `1122`.
-- All people, prices, documents, portraits and reviews must be fictional and visibly marked DEMO.
+- Legacy demo mode, demo OTP and demo phone numbers are removed.
+- Emergency number defaults to `1122` and can be changed from Admin Settings.
+- Real authentication and server-verified actions are required; do not use fake patient data in a connected production project.
 
 ## Verification commands
 

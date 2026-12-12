@@ -7,13 +7,10 @@ const spec = (en: string, ur: string, profession: string, icon: string) => ({en,
 
 export const DEFAULTS: Record<string, Record<string, unknown>> = {
   'settings/app': {
-    demoMode: true,
-    demoPhones: ['+923001234567', '+923017654321', '+923021112223'],
-    allowEarlyComplete: true,
     defaultLanguage: 'en',
     emergencyNumber: '1122',
-    disclaimerEn: 'HOMIGO CARE is a school prototype for a pitching competition. It is NOT a real medical service and does NOT provide real medical advice. For real health issues, please consult a licensed doctor.',
-    disclaimerUr: 'ہوم گو کیئر ایک اسکول پروٹوٹائپ ہے جو پچنگ مقابلے کے لیے بنایا گیا ہے۔ یہ کوئی حقیقی طبی سروس نہیں ہے اور حقیقی طبی مشورہ فراہم نہیں کرتا۔ صحت کے حقیقی مسائل کے لیے براہِ کرم مستند ڈاکٹر سے رجوع کریں۔',
+    disclaimerEn: 'Homigo Care connects patients with verified home-care professionals. This service does not replace emergency medical care.',
+    disclaimerUr: 'ہوم گو کیئر مریضوں کو تصدیق شدہ ہوم کیئر پروفیشنلز سے جوڑتا ہے۔ یہ سروس ہنگامی طبی امداد کا متبادل نہیں ہے۔',
   },
   'config/cities': {
     lahore: city('Lahore', 'لاہور'),
@@ -48,4 +45,5 @@ export async function ensureDatabase(): Promise<void> {
     const missing = Object.fromEntries(Object.entries(defaults).filter(([key]) => current[key] === undefined));
     if (Object.keys(missing).length) await update(ref(db, path), missing);
   }
+  await update(ref(db, 'settings/app'), {demoMode: null, demoPhones: null, allowEarlyComplete: null});
 }

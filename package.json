@@ -3,7 +3,7 @@
  "private": true,
  "version": "1.0.0",
  "type": "module",
-  "scripts": {
+ "scripts": {
   "dev": "vite",
   "build": "tsc --noEmit && vite build",
   "phase2:check": "node scripts/verify-firestore-contract.mjs",
@@ -11,6 +11,7 @@
  },
  "dependencies": {
   "firebase": "^11.0.0",
+  "firebase-admin": "^14.6.0",
   "gsap": "^3.12.5",
   "lenis": "^1.1.14",
   "lucide-react": "^0.468.0",

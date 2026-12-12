@@ -8,13 +8,15 @@ import {ensureDatabase} from './init';
 type Level = 'info' | 'success' | 'error';
 export type PhaseState = 'IDLE' | 'ACTIVE' | 'PASS' | 'ERROR' | 'NOT VERIFIED';
 export type StatusItem = {id: string; level: Level; message: string; detail?: string; at: number};
-export type PhaseResult = {phase: 'Phase 1' | 'Phase 2'; state: PhaseState; message: string; detail?: string; at: number};
+export type PhaseName = 'Phase 1' | 'Phase 2' | 'Phase 3';
+export type PhaseResult = {phase: PhaseName; state: PhaseState; message: string; detail?: string; at: number};
 
 type Listener = () => void;
 const items: StatusItem[] = [];
 const phases: Record<string, PhaseResult> = {
   'Phase 1': {phase: 'Phase 1', state: 'IDLE', message: 'Not run in this session', at: 0},
   'Phase 2': {phase: 'Phase 2', state: 'NOT VERIFIED', message: 'Waiting for the Phase 1 deploy/test gate', detail: 'Firestore migration and rule tests must not be marked complete until the owner explicitly starts Phase 2.', at: 0},
+  'Phase 3': {phase: 'Phase 3', state: 'IDLE', message: 'Not run in this session', at: 0},
 };
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach(fn => fn());
@@ -25,7 +27,7 @@ export function reportStatus(level: Level, message: string, detail?: string) {
 }
 export function clearStatusErrors() { for (let i = items.length - 1; i >= 0; i--) if (items[i].level === 'error') items.splice(i, 1); notify(); }
 export function getPhaseResults() { return {...phases}; }
-export async function runPhaseCheck(which: 'Phase 1' | 'Phase 2'): Promise<PhaseResult> {
+export async function runPhaseCheck(which: PhaseName): Promise<PhaseResult> {
   phases[which] = {...phases[which], state: 'ACTIVE', message: 'Running live checks…', detail: undefined, at: Date.now()}; notify();
   try {
     if (which === 'Phase 1') {
@@ -35,6 +37,12 @@ export async function runPhaseCheck(which: 'Phase 1' | 'Phase 2'): Promise<Phase
       if (!snapshot.exists()) throw new Error('settings/app could not be read after initialization.');
       const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firebase auth, RTDB access and required default settings are healthy.', at: Date.now()};
       phases[which] = result; reportStatus('success', 'Phase 1 check passed', result.message); notify(); return result;
+    }
+    if (which === 'Phase 3') {
+      const token = await auth.currentUser?.getIdToken(); if (!token) throw new Error('The admin session is not authenticated.');
+      const response = await fetch('/api/health'); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Phase 3 API health failed.');
+      const result = {phase: which, state: 'PASS' as PhaseState, message: 'Vercel API health endpoint is responding.', detail: data.firebaseAdminConfigured ? 'Firebase Admin credentials are configured.' : 'API is live, but Firebase Admin credentials are not configured.', at: Date.now()};
+      phases[which] = result; reportStatus('success', 'Phase 3 API health passed', result.detail); notify(); return result;
     }
     if (!firestoreReady || !auth.currentUser) throw new Error('Firestore client is not configured or the admin session is not authenticated.');
     await getDoc(doc(firestore, 'settings/app'));
