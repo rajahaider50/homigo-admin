@@ -1,5 +1,5 @@
 import {FieldValue} from 'firebase-admin/firestore';
-import {fail, json, method, requireAdmin, services} from './_lib/admin';
+import {fail, json, method, requireAdmin, services} from './_lib/admin.js';
 export default async function handler(req: any, res: any) {
   if (!method(req, res, ['POST'])) return;
   try {

@@ -1,4 +1,4 @@
-import {adminConfigured, fail, json, method, requireAdmin, services} from './_lib/admin';
+import {adminConfigured, fail, json, method, requireAdmin, services} from './_lib/admin.js';
 const settings = {defaultLanguage: 'en', emergencyNumber: process.env.EMERGENCY_NUMBER || '1122', disclaimerEn: 'Homigo Care connects patients with verified home-care professionals. This service does not replace emergency medical care.', disclaimerUr: 'ہوم گو کیئر مریضوں کو تصدیق شدہ ہوم کیئر پروفیشنلز سے جوڑتا ہے۔ یہ سروس ہنگامی طبی امداد کا متبادل نہیں ہے۔'};
 export default async function handler(req: any, res: any) {
   if (!method(req, res, ['POST'])) return;

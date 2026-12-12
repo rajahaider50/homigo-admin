@@ -1,5 +1,5 @@
 import {FieldValue} from 'firebase-admin/firestore';
-import {fail, json, method, requireAdmin, services} from './_lib/admin';
+import {fail, json, method, requireAdmin, services} from './_lib/admin.js';
 const allowedCollections = new Set(['professionals', 'patients', 'appointments']);
 const allowedStatuses = new Set(['PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED', 'DELETED', 'ACTIVE', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'DECLINED']);
 export default async function handler(req: any, res: any) {
