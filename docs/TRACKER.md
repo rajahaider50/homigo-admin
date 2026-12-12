@@ -4,8 +4,8 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 
 ## Owner phase plan
 
-- [~] 1. Setup, rules, auto-create, checklist — live deployment in progress
-- [~] 2. Firestore migration, `types.ts`, rule tests — typed adapter and contract check added; emulator/live rules pending
+- [x] 1. Setup, rules, auto-create, checklist — Vercel production deployment verified
+- [~] 2. Firestore migration, `types.ts`, rule tests — typed adapter and contract check added; emulator/live Firebase rules pending
 - [ ] 3. Server API: bootstrap/seed/reset, health, admin status actions, `/api/review`
 - [ ] 4. OTP + WhatsApp, signed uploads, EmailJS, notify, secrets
 - [ ] 5. Admin screens A1-A10 complete
@@ -40,7 +40,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | D1-D9 | Professional Android app | [ ] | Kotlin/Compose project not started |
 | P1-P12 | Patient Android app | [ ] | Kotlin/Compose project not started |
 | QA-01 | Emulator/rules/manual tests | NOT VERIFIED | Firebase emulator and real Android device not run |
-| REL-01 | APKs and Vercel URL | NOT VERIFIED | Production build passed; Vercel deployment in progress |
+| REL-01 | APKs and Vercel URL | [x] / NOT VERIFIED | Vercel production is READY and login shell verified; APKs NOT VERIFIED |
 
 ## Delivery gate
 
