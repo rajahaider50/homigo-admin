@@ -82,12 +82,12 @@ Fixes shipped in this session:
 
 ### Phase 3 production verification — 12 Dec 2026 (deployed)
 
-- Commit `e5c3de1` deployed to Vercel production; `/api/health` reports deployment `dpl_EnoEqXTTEKdx1rzv97B3PGrVS8oK` alias production.
-- `GET /api/health` → **200** `ready: true`, 15 collections, and `firestore`, `rtdb`, `auth`, `adminClaim`, `cloudinary` all `ok: true` (about 2 s cold check).
+- Commit `16c4d05` deployed to Vercel production; `/api/health` reports `environment: production`, 15 collections, and a 1.5 s cold check.
+- `GET /api/health` → **200** `ready: true`; `firestore`, `rtdb`, `auth`, `adminClaim`, `cloudinary` all `ok: true`; EmailJS/WhatsApp remain optional and `false`.
 - `POST /api/provision` without a token → **401** JSON (`Missing Firebase ID token.`).
 - `POST /api/provision` with a real admin ID token (custom token from the service account, exchanged through the Firebase Web API) → **200**, `ok: true`, admin `role=admin` already present, all 8 steps PASS.
-- Browser run (Playwright Chromium, custom-token session): dashboard loaded, **Setup → Run Phase 3 setup now** returned `PASS` with a Run ID, 0 console errors. Screenshot `/tmp/homigo-phase3-ui.png`.
-- `_meta/provisioning` recorded the HTTP run as `lastMode: initialize`; `auditLogs` contains the matching `system:initialize` entry; RTDB `meta/setup` and `settings/app` match.
+- Browser run (Playwright Chromium, custom-token session): dashboard loaded, **Setup → Run Phase 3 setup now** returned `PASS` with a Run ID, 0 console errors, and **0** destructive reset buttons. Screenshot `/tmp/homigo-phase3-final.png`.
+- `_meta/provisioning` records the HTTP run; `auditLogs` contains the matching `system:initialize` entry; RTDB `meta/setup` and `settings/app` match.
 
 Still NOT VERIFIED:
 
