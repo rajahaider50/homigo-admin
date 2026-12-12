@@ -9,6 +9,7 @@ import {ensureDatabase} from './init';
 import AnimatedLogo from './brand/AnimatedLogo';
 import {Dashboard, Professionals, Patients, Appointments, Media, Activity, Settings, Focus} from './pages';
 import {Integrations} from './integrations';
+import {reportStatus, StatusConsole} from './status';
 
 type Page = 'dashboard' | 'professionals' | 'patients' | 'appointments' | 'media' | 'activity' | 'integrations' | 'settings';
 const NAV: {id: Page; label: string; icon: typeof Users}[] = [
@@ -51,7 +52,7 @@ function Shell({user}: {user: User}) {
   const pros = useList('professionals').items || [], pats = useList('patients').items || [], aps = useList('appointments').items || []; const sr = useRef<HTMLInputElement>(null);
   useSmoothScroll(); useCursorFx(); useReveal(page); const [curtain, setCurtain] = useState(true); useEffect(() => { const t = setTimeout(() => setCurtain(false), 1700); return () => clearTimeout(t); }, []);
   const [initErr, setInitErr] = useState('');
-  useEffect(() => { ensureDatabase().catch((e: Error) => setInitErr(e.message)); }, []);
+  useEffect(() => { ensureDatabase().then(() => reportStatus('success', 'Phase 1 database initializer is ready')).catch((e: Error) => { setInitErr(e.message); reportStatus('error', 'Database initializer failed', e.message); }); }, []);
   const pend = pros.filter(x => x.status === 'PENDING'); const todayA = aps.filter(a => a.date === new Date().toISOString().slice(0, 10) && a.status !== 'CANCELLED').length;
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); sr.current?.focus(); } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h); }, []);
   const go = (p: string, id?: string) => { setPage(p as Page); setFocus(id ? {id, tick: Date.now()} : null); setMenu(false); setBell(false); setQ(''); };
@@ -78,7 +79,7 @@ function Shell({user}: {user: User}) {
       <div key={page} className="view">{page === 'dashboard' && <Dashboard go={go}/>}{page === 'professionals' && <Professionals focus={focus}/>}{page === 'patients' && <Patients focus={focus}/>}
         {page === 'appointments' && <Appointments focus={focus}/>}{page === 'media' && <Media/>}{page === 'activity' && <Activity/>}{page === 'integrations' && <Integrations/>}{page === 'settings' && <Settings/>}</div></main>
     {curtain && <div className="curtain"><AnimatedLogo mode="assemble" size={220}/><img src="/brand/logos/wordmark-onDark@2x.png" alt="" width={320}/></div>}
-    {out && <div className="byebye"><img src="/logo-stacked.png" alt="Homigo Care" width={220}/><p>Signing out securely</p><div className="loadbar"/></div>}</div>;
+    <StatusConsole/>{out && <div className="byebye"><img src="/logo-stacked.png" alt="Homigo Care" width={220}/><p>Signing out securely</p><div className="loadbar"/></div>}</div>;
 }
 
 export default function App() {

@@ -22,6 +22,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 |---|---|---|---|
 | INF-01 | Firebase client config, RTDB rules, Firestore rules/indexes | [~] | `firebase/`, `src/firebase.ts`; live rules NOT VERIFIED |
 | INF-02 | Auto-create missing RTDB config nodes | [~] | `src/init.ts`; live Firebase NOT VERIFIED |
+| INF-06 | Global live status/error console and phase health runner | [x] | `src/status.tsx`, mounted in `src/App.tsx`, Settings controls; build verified, live Firebase check owner-run |
 | INF-03 | Firestore migration and shared `types.ts` | [ ] | Phase 2 |
 | INF-04 | Vercel server API | [ ] | Phase 3 |
 | INF-05 | OTP / WhatsApp adapter | NOT VERIFIED | Owner JS adapter not supplied |
@@ -34,6 +35,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | A8 | Settings | [~] | `src/pages.tsx` |
 | A9 | Integrations and setup surface | [~] | `src/integrations.tsx` |
 | A10 | Activity log | [~] | `src/pages.tsx` |
+| QA-02 | Settings Phase 1/2 run controls | [x] | `src/pages.tsx`; Phase 1 performs live auth/RTDB/default-node read; Phase 2 intentionally remains NOT VERIFIED until gate |
 | D1-D9 | Professional Android app | [ ] | Kotlin/Compose project not started |
 | P1-P12 | Patient Android app | [ ] | Kotlin/Compose project not started |
 | QA-01 | Emulator/rules/manual tests | NOT VERIFIED | Firebase emulator and real Android device not run |

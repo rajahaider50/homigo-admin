@@ -1,0 +1,67 @@
+import {useEffect, useMemo, useState} from 'react';
+import {AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Circle, Terminal, X} from 'lucide-react';
+import {get, ref} from 'firebase/database';
+import {auth, db, firebaseReady} from './firebase';
+import {ensureDatabase} from './init';
+
+type Level = 'info' | 'success' | 'error';
+export type PhaseState = 'IDLE' | 'ACTIVE' | 'PASS' | 'ERROR' | 'NOT VERIFIED';
+export type StatusItem = {id: string; level: Level; message: string; detail?: string; at: number};
+export type PhaseResult = {phase: 'Phase 1' | 'Phase 2'; state: PhaseState; message: string; detail?: string; at: number};
+
+type Listener = () => void;
+const items: StatusItem[] = [];
+const phases: Record<string, PhaseResult> = {
+  'Phase 1': {phase: 'Phase 1', state: 'IDLE', message: 'Not run in this session', at: 0},
+  'Phase 2': {phase: 'Phase 2', state: 'NOT VERIFIED', message: 'Waiting for the Phase 1 deploy/test gate', detail: 'Firestore migration and rule tests must not be marked complete until the owner explicitly starts Phase 2.', at: 0},
+};
+const listeners = new Set<Listener>();
+const notify = () => listeners.forEach(fn => fn());
+export function reportStatus(level: Level, message: string, detail?: string) {
+  items.unshift({id: `${Date.now()}-${Math.random()}`, level, message, detail, at: Date.now()});
+  if (items.length > 40) items.length = 40;
+  notify();
+}
+export function clearStatusErrors() { for (let i = items.length - 1; i >= 0; i--) if (items[i].level === 'error') items.splice(i, 1); notify(); }
+export function getPhaseResults() { return {...phases}; }
+export async function runPhaseCheck(which: 'Phase 1' | 'Phase 2'): Promise<PhaseResult> {
+  phases[which] = {...phases[which], state: 'ACTIVE', message: 'Running live checks…', detail: undefined, at: Date.now()}; notify();
+  try {
+    if (which === 'Phase 1') {
+      if (!firebaseReady || !auth.currentUser) throw new Error('Firebase is not configured or the admin session is not authenticated.');
+      await ensureDatabase();
+      const snapshot = await get(ref(db, 'settings/app'));
+      if (!snapshot.exists()) throw new Error('settings/app could not be read after initialization.');
+      const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firebase auth, RTDB access and required default settings are healthy.', at: Date.now()};
+      phases[which] = result; reportStatus('success', 'Phase 1 check passed', result.message); notify(); return result;
+    }
+    const result = {phase: which, state: 'NOT VERIFIED' as PhaseState, message: 'Phase 2 is not started.', detail: 'Firestore migration, deployed security rules and emulator rule tests are not verified. Start only after the owner confirms the Phase 1 deploy/test gate.', at: Date.now()};
+    phases[which] = result; reportStatus('info', 'Phase 2 remains not verified', result.detail); notify(); return result;
+  } catch (e) {
+    const result = {phase: which, state: 'ERROR' as PhaseState, message: (e as Error).message || 'Health check failed.', at: Date.now()};
+    phases[which] = result; reportStatus('error', `${which} check failed`, result.message); notify(); return result;
+  }
+}
+export function StatusConsole() {
+  const [, refresh] = useState(0); const [open, setOpen] = useState(false); const [expanded, setExpanded] = useState(false);
+  useEffect(() => { const fn = () => refresh(x => x + 1); listeners.add(fn); return () => { listeners.delete(fn); }; }, []);
+  useEffect(() => {
+    const onError = (e: ErrorEvent) => reportStatus('error', e.message || 'Unhandled browser error', `${e.filename || 'runtime'}:${e.lineno || 0}`);
+    const onReject = (e: PromiseRejectionEvent) => reportStatus('error', 'Unhandled async error', e.reason instanceof Error ? e.reason.message : String(e.reason));
+    window.addEventListener('error', onError); window.addEventListener('unhandledrejection', onReject);
+    return () => { window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onReject); };
+  }, []);
+  const errors = items.filter(x => x.level === 'error');
+  const latest = items[0];
+  const tone = errors.length ? 'error' : 'clean';
+  const phaseList = useMemo(() => Object.values(phases), [items.length]);
+  return <div className={`status-console ${open ? 'is-open' : ''} ${tone}`}>
+    <button className="status-toggle" onClick={() => setOpen(v => !v)} title={open ? 'Hide system console' : 'Show system console'}><span className="status-light"/><Terminal size={15}/><b>{errors.length ? `${errors.length} error${errors.length === 1 ? '' : 's'}` : 'System healthy'}</b>{open ? <ChevronDown size={15}/> : <ChevronUp size={15}/>}</button>
+    {open && <section className="status-panel" aria-label="Homigo Care system console"><header><div><small>LIVE SYSTEM CONSOLE</small><h3>{errors.length ? 'Attention required' : 'All monitored systems are clear'}</h3></div><button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close"><X size={16}/></button></header>
+      <div className="status-phases">{phaseList.map(p => <div className="status-phase" key={p.phase}><span><Circle size={12} className={`phase-${p.state.toLowerCase().replace(' ', '-')}`}/>{p.phase}</span><b>{p.state}</b><small>{p.message}</small></div>)}</div>
+      <button className="status-expand" onClick={() => setExpanded(v => !v)}>{expanded ? 'Hide event details' : `View event details${errors.length ? ` (${errors.length} errors)` : ''}`}{expanded ? <ChevronDown size={14}/> : <ChevronUp size={14}/>}</button>
+      {expanded && <div className="status-events">{items.length === 0 ? <p className="muted">No runtime events recorded.</p> : items.slice(0, 12).map(x => <div className={`status-event ${x.level}`} key={x.id}>{x.level === 'error' ? <AlertTriangle size={14}/> : <CheckCircle2 size={14}/>}<div><b>{x.message}</b>{x.detail && <small>{x.detail}</small>}</div><time>{new Date(x.at).toLocaleTimeString()}</time></div>)}</div>}
+      {latest && <footer>Last event: {latest.message}</footer>}
+    </section>}
+  </div>;
+}

@@ -4,6 +4,7 @@ import {Hero, Story} from './cinema';
 import {Character, ProBanner, PatBanner, Celebrate, proAvatar, proChar, familyChar, familyAvatar} from './characters';
 import {EmailAuthProvider, reauthenticateWithCredential, updatePassword} from 'firebase/auth';
 import {auth, CLOUD, firebaseReady, ADMIN_EMAIL} from './firebase';
+import {getPhaseResults, runPhaseCheck, PhaseResult} from './status';
 import {Row, useList, useObject, str, num, fmt, fmtD, Pill, Avatar, Modal, Drawer, KV, Count, DataTable, Col, FormModal, Field, ReasonDialog, TypedConfirm, create, patch, del, put, log, notify, bookingId, uploadFile, exportCsv, Empty} from './lib';
 
 export const CITIES = ['Lahore', 'Karachi', 'Islamabad', 'Rawalpindi'];
@@ -215,12 +216,14 @@ export function Activity() {
 /* ---------------- Settings ---------------- */
 export function Settings() {
   const app = useObject('settings/app'); const [f, setF] = useState<Record<string, string>>({}); const [saved, setSaved] = useState(''); const [pw, setPw] = useState({cur: '', n: '', c: ''}); const [pm, setPm] = useState<{ok: boolean; t: string} | null>(null);
+  const [phase, setPhase] = useState<Record<string, PhaseResult>>(getPhaseResults()); const [running, setRunning] = useState<string>('');
   useEffect(() => { if (app) setF(Object.fromEntries(Object.entries(app).map(([k, v]) => [k, str(v)]))); }, [app]);
   async function saveApp(e: FormEvent) { e.preventDefault(); const {emergencyNumber = '', disclaimerEn = '', disclaimerUr = '', maintenanceMessage = ''} = f; await put('settings/app', {emergencyNumber, disclaimerEn, disclaimerUr, maintenanceMessage, updatedAt: Date.now()}); await log('App settings updated', 'settings'); setSaved('Saved'); setTimeout(() => setSaved(''), 2000); }
   async function changePw(e: FormEvent) { e.preventDefault(); setPm(null);
     if (pw.n.length < 8 || !/\d/.test(pw.n)) return setPm({ok: false, t: 'New password needs at least 8 characters and one number.'}); if (pw.n !== pw.c) return setPm({ok: false, t: 'Passwords do not match.'});
     try { const u = auth.currentUser!; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pw.cur)); await updatePassword(u, pw.n); await log('Admin password changed', 'settings'); setPm({ok: true, t: 'Password updated.'}); setPw({cur: '', n: '', c: ''}); } catch { setPm({ok: false, t: 'Current password is incorrect, or sign in again and retry.'}); } }
   const conn = [['Firebase Authentication', firebaseReady], ['Realtime Database', firebaseReady], ['Cloudinary cloud name', !!CLOUD.name], ['Cloudinary upload preset', !!CLOUD.preset]] as [string, boolean][];
+  async function checkPhase(name: 'Phase 1' | 'Phase 2') { setRunning(name); const result = await runPhaseCheck(name); setPhase(getPhaseResults()); setRunning(''); return result; }
   return <div className="page"><Head t="Settings" s="Account, app content and connections."/>
     <div className="two2"><div className="card"><div className="cardchar"><Character k="grandfather-secure" height={150} ambient={false}/></div><h3>Admin account</h3><div className="kvs one"><KV k="Email" v={auth.currentUser?.email}/><KV k="Allowed admin" v={ADMIN_EMAIL}/></div>
       <form className="grid1" onSubmit={changePw}><h4>Change password</h4><label>Current password<input type="password" value={pw.cur} onChange={e => setPw({...pw, cur: e.target.value})} required/></label><label>New password<input type="password" value={pw.n} onChange={e => setPw({...pw, n: e.target.value})} required/></label><label>Confirm new password<input type="password" value={pw.c} onChange={e => setPw({...pw, c: e.target.value})} required/></label>
@@ -228,5 +231,6 @@ export function Settings() {
     <div className="card"><h3>App content</h3><form className="grid1" onSubmit={saveApp}><label>Emergency number<input value={f.emergencyNumber || ''} onChange={e => setF({...f, emergencyNumber: e.target.value})} placeholder="1122"/></label>
       <label>Disclaimer (English)<textarea rows={3} value={f.disclaimerEn || ''} onChange={e => setF({...f, disclaimerEn: e.target.value})}/></label><label>Disclaimer (Urdu)<textarea rows={3} dir="rtl" value={f.disclaimerUr || ''} onChange={e => setF({...f, disclaimerUr: e.target.value})}/></label>
       <label>Maintenance message (optional)<input value={f.maintenanceMessage || ''} onChange={e => setF({...f, maintenanceMessage: e.target.value})}/></label><div className="row l"><button className="btn">Save settings</button>{saved && <span className="pill ok"><i/>{saved}</span>}</div></form></div></div>
+    <div className="card phase-card" style={{marginTop: 16}}><div className="chead"><div><h3>Phase health checks</h3><p className="muted">Run real checks from this signed-in admin session. A not-verified result is never presented as a pass.</p></div><span className="pill teal"><i/>Live</span></div>{(['Phase 1', 'Phase 2'] as const).map(name => { const r = phase[name]; return <div className="phase-row" key={name}><div className="phase-title"><span className={`phase-dot ${r.state.toLowerCase().replace(' ', '-')}`}/><div><b>{name}</b><small>{r.message}</small>{r.detail && <small>{r.detail}</small>}</div></div><div className="row nm"><Pill s={r.state}/><button className="btn sm ghost" disabled={!!running} onClick={() => checkPhase(name)}>{running === name ? <span className="spin"/> : 'Run check'}</button></div></div>; })}</div>
     <div className="card" style={{marginTop: 16}}><h3>Connections</h3>{conn.map(([k, ok]) => <div className="srow" key={k}><span>{k}</span><Pill s={ok ? 'APPROVED' : 'REJECTED'}/><b>{ok ? 'Configured' : 'Missing. Add in environment variables'}</b></div>)}</div></div>;
 }
