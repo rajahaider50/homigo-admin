@@ -1,0 +1,6 @@
+HomigoCare_Android_Assets
+node_modules
+.env
+dist
+.vercel
+.env*

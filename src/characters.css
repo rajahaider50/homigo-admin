@@ -1,0 +1,38 @@
+/* Character animation system (Professionals page). Images live in /public/brand/characters. */
+.char{position:relative;display:inline-block;line-height:0;user-select:none;--cglow:url(/brand/textures/glow-aqua-1024.png)}
+.char.g-gold{--cglow:url(/brand/textures/glow-gold-1024.png)}.char.g-orange{--cglow:url(/brand/textures/glow-orange-1024.png)}.char.g-teal{--cglow:url(/brand/textures/glow-teal-1024.png)}
+.char .cglow{position:absolute;left:50%;top:46%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--cglow) center/contain no-repeat;opacity:.5;pointer-events:none;animation:cglow 4.2s ease-in-out infinite}
+.char .cwrap{position:relative;display:inline-block;height:100%;cursor:pointer;will-change:transform}
+.char img.cimg{height:100%;width:auto;display:block;transform-origin:50% 100%;will-change:transform;filter:drop-shadow(0 12px 16px rgba(13,74,68,.16))}
+.char .cshadow{position:absolute;left:50%;bottom:-4px;width:62%;height:14px;border-radius:50%;background:rgba(13,74,68,.28);filter:blur(7px);transform:translateX(-50%);pointer-events:none}
+.char .cfx{position:absolute;bottom:28%;width:16px;height:auto;opacity:0;pointer-events:none;animation:cfloat var(--d,5s) var(--dl,0s) ease-in infinite}
+@keyframes cfloat{0%{transform:translateY(0) scale(.5);opacity:0}18%{opacity:.85}100%{transform:translateY(-130px) scale(1.1);opacity:0}}
+@keyframes cglow{50%{opacity:.8;transform:translate(-50%,-50%) scale(1.06)}}
+
+/* Banner under the page title: text on the left, character peeking in from the bottom right. */
+.probanner{position:relative;overflow:hidden;display:flex;align-items:center;min-height:196px;padding:24px 28px;background:linear-gradient(120deg,#fff 0%,var(--tint) 100%)}
+.probanner .bt{position:relative;z-index:1;max-width:min(560px,58%);animation:up .5s both}
+.probanner .eyebrow{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin-bottom:8px}
+.probanner h2{font-size:26px;letter-spacing:-.02em;line-height:1.15;margin-bottom:8px}
+.probanner p{color:var(--slate);line-height:1.55}
+.probanner .bchar{position:absolute;right:clamp(24px,7vw,120px);top:16px}
+.probanner.s-APPROVED{background:linear-gradient(120deg,#fff,var(--okt))}.probanner.s-REJECTED{background:linear-gradient(120deg,#fff,var(--badt))}
+.probanner.s-PENDING,.probanner.s-SUSPENDED{background:linear-gradient(120deg,#fff,var(--warnt))}
+@media (max-width:900px){.probanner .bchar{opacity:.25}.probanner .bt{max-width:100%}}
+
+/* Empty state + drawer hero */
+.empty .char{margin-bottom:10px}
+.hero .char{margin-left:auto;margin-right:6px}
+.avatar.char-av{background:var(--tint);object-fit:cover;object-position:center top}
+
+/* Approve celebration toast */
+.cele{position:fixed;right:32px;bottom:28px;z-index:40;display:flex;align-items:center;gap:6px;padding:12px 22px 12px 10px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(13,74,68,.28);max-width:min(440px,calc(100vw - 32px))}
+.cele .cclip{position:relative;flex:none;width:158px;height:132px;overflow:hidden;border-radius:16px;background:radial-gradient(circle at 50% 40%,var(--okt),transparent 70%);display:flex;justify-content:center}
+.cele .cburst{position:absolute;inset:0;pointer-events:none;z-index:2}
+.cele .cburst img{position:absolute;left:50%;top:42%;width:20px;margin:-10px 0 0 -10px;opacity:0}
+.cele b{display:block;font-size:16px}.cele span{color:var(--slate);font-size:13px;line-height:1.4;display:block;margin-top:2px}
+
+.probanner.s-ACTIVE{background:linear-gradient(120deg,#fff,var(--okt))}.probanner.s-ALL{background:linear-gradient(120deg,#fff,var(--tint))}
+/* Small character inside a card (Settings) */
+.cardchar{float:right;margin:-10px -2px 6px 14px;shape-outside:margin-box}
+@media (max-width:700px){.cardchar{display:none}}

@@ -1,0 +1,22 @@
+{
+  "name": "Homigo Care logo animation kit",
+  "canvas": [1024, 1024],
+  "layersFolder": "../layers",
+  "zOrder": ["roof_left", "roof_right", "hands_left", "hands_right", "heart", "flame"],
+  "pivots": {"roof_left": "50% 50%", "roof_right": "50% 50%", "hands_left": "50% 100%", "hands_right": "50% 100%", "heart": "50% 60%", "flame": "50% 100%"},
+  "presets": {
+    "assemble": {"file": "logo-animations.ts", "fn": "assemble", "duration": 2.2, "use": "splash, login, welcome curtain"},
+    "heartbeat": {"fn": "heartbeat", "loop": true, "use": "idle hero, success state"},
+    "flicker": {"fn": "flicker", "loop": true, "use": "always paired with heartbeat"},
+    "cradle": {"fn": "cradle", "loop": true, "use": "hero, empty states"},
+    "roofBreathe": {"fn": "roofBreathe", "loop": true, "use": "hero background logo"},
+    "float": {"fn": "float", "loop": true, "use": "hero, login"},
+    "parallax": {"fn": "parallax", "use": "login panel, dashboard hero (mouse depth)"},
+    "loader": {"fn": "loader", "loop": true, "use": "loading screens"},
+    "exit": {"fn": "exit", "duration": 1.2, "use": "logout"},
+    "burst": {"fn": "burst", "duration": 1.2, "use": "approval / booking success"},
+    "letters": {"fn": "letters", "files": "../letters/*.png", "use": "wordmark reveal"}
+  },
+  "easing": {"enter": "power4.out", "spring": "back.out(2.2)", "elastic": "elastic.out(1,.5)", "idle": "sine.inOut"},
+  "colors": {"deepTeal": "#0D5C6A", "aqua": "#26B3BD", "orange": "#F97E4E", "gold": "#F5B73B"}
+}

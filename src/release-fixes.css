@@ -1,0 +1,12 @@
+/* Accessibility and viewport fixes; original visual styles remain unchanged. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+.story { min-height: min(480px, calc(var(--vh, 100vh) - 112px)); }
+.modal, .dbody { overscroll-behavior: contain; }

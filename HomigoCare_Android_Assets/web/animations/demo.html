@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Homigo logo animation demo</title>
+<style>body{margin:0;background:#041F25;color:#fff;font-family:system-ui;display:grid;place-items:center;min-height:100vh;gap:20px;text-align:center}
+.hc-logo{width:min(360px,70vw)}button{border:0;border-radius:99px;padding:12px 22px;font-weight:600;background:#F97E4E;color:#2B1100;cursor:pointer;margin:4px}</style>
+<link rel="stylesheet" href="logo-animations.css"></head><body><div><div class="hc-logo hc-assemble hc-live" id="logo">
+<img data-layer="roof_left" src="../layers/roof_left@512.png"><img data-layer="roof_right" src="../layers/roof_right@512.png"><img data-layer="hands_left" src="../layers/hands_left@512.png"><img data-layer="hands_right" src="../layers/hands_right@512.png"><img data-layer="heart" src="../layers/heart@512.png"><img data-layer="flame" src="../layers/flame@512.png"></div>
+<p>CSS-only preview. Replay:</p><button onclick="var l=document.getElementById('logo');l.classList.remove('hc-assemble','hc-live');void l.offsetWidth;l.classList.add('hc-assemble','hc-live')">Replay</button>
+<button onclick="document.getElementById('logo').classList.toggle('hc-float')">Float</button></div></body></html>

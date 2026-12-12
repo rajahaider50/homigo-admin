@@ -1,0 +1,34 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "professionals": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "patients": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "appointments": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "media": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "activity": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "notifications": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    },
+    "settings": {
+      ".read": "auth != null && auth.token.email == 'admin@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'admin@gmail.com'"
+    }
+  }
+}

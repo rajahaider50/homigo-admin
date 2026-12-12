@@ -1,0 +1,94 @@
+{
+ "canvas": [
+  1024,
+  1024
+ ],
+ "zOrder": [
+  "roof_left",
+  "roof_right",
+  "hands_left",
+  "hands_right",
+  "heart",
+  "flame"
+ ],
+ "layers": {
+  "roof_left": {
+   "file": "layers/roof_left.png",
+   "bbox": [
+    21,
+    94,
+    365,
+    874
+   ],
+   "pivot": [
+    0.1801,
+    0.4202
+   ]
+  },
+  "roof_right": {
+   "file": "layers/roof_right.png",
+   "bbox": [
+    366,
+    26,
+    1002,
+    526
+   ],
+   "pivot": [
+    0.6631,
+    0.2462
+   ]
+  },
+  "hands_left": {
+   "file": "layers/hands_left.png",
+   "bbox": [
+    234,
+    526,
+    510,
+    997
+   ],
+   "pivot": [
+    0.3631,
+    0.7677
+   ]
+  },
+  "hands_right": {
+   "file": "layers/hands_right.png",
+   "bbox": [
+    518,
+    526,
+    794,
+    997
+   ],
+   "pivot": [
+    0.6413,
+    0.7673
+   ]
+  },
+  "heart": {
+   "file": "layers/heart.png",
+   "bbox": [
+    301,
+    352,
+    729,
+    764
+   ],
+   "pivot": [
+    0.5031,
+    0.512
+   ]
+  },
+  "flame": {
+   "file": "layers/flame.png",
+   "bbox": [
+    437,
+    402,
+    569,
+    736
+   ],
+   "pivot": [
+    0.4838,
+    0.5562
+   ]
+  }
+ }
+}
