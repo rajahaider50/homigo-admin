@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, FormEvent} from 'react';
-import {onAuthStateChanged, signInWithEmailAndPassword, signOut, User} from 'firebase/auth';
+import {getIdTokenResult, onAuthStateChanged, signInWithEmailAndPassword, signOut, User} from 'firebase/auth';
 import gsap from 'gsap';
 import {LayoutDashboard, Stethoscope, Users, CalendarCheck, ImageUp, Settings as Cog, LogOut, ShieldCheck, Mail, Lock, Eye, EyeOff, ChevronDown, Bell, Search, PanelLeftClose, PanelLeftOpen, History} from 'lucide-react';
 import {auth, ADMIN_EMAIL, firebaseReady} from './firebase';
@@ -7,11 +7,12 @@ import {useList, str, Typewriter, Avatar, Pill, fmt} from './lib';
 import {useSmoothScroll, useCursorFx, useReveal, useScale} from './cinema';
 import AnimatedLogo from './brand/AnimatedLogo';
 import {Dashboard, Professionals, Patients, Appointments, Media, Activity, Settings, Focus} from './pages';
+import {Integrations} from './integrations';
 
-type Page = 'dashboard' | 'professionals' | 'patients' | 'appointments' | 'media' | 'activity' | 'settings';
+type Page = 'dashboard' | 'professionals' | 'patients' | 'appointments' | 'media' | 'activity' | 'integrations' | 'settings';
 const NAV: {id: Page; label: string; icon: typeof Users}[] = [
   {id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard}, {id: 'professionals', label: 'Professionals', icon: Stethoscope}, {id: 'patients', label: 'Patients', icon: Users},
-  {id: 'appointments', label: 'Appointments', icon: CalendarCheck}, {id: 'media', label: 'Media Library', icon: ImageUp}, {id: 'activity', label: 'Activity Log', icon: History}, {id: 'settings', label: 'Settings', icon: Cog}];
+  {id: 'appointments', label: 'Appointments', icon: CalendarCheck}, {id: 'media', label: 'Media Library', icon: ImageUp}, {id: 'activity', label: 'Activity Log', icon: History}, {id: 'integrations', label: 'Integrations', icon: ShieldCheck}, {id: 'settings', label: 'Settings', icon: Cog}];
 
 function Login() {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [show, setShow] = useState(false);
@@ -71,7 +72,7 @@ function Shell({user}: {user: User}) {
         <div className="menuwrap"><button className="user" onClick={() => { setMenu(!menu); setBell(false); }}><span className="av">{(user.email || 'A')[0].toUpperCase()}</span><span className="uemail">{user.email}</span><ChevronDown size={16} className={menu ? 'flip' : ''}/></button>
           {menu && <div className="dropdown right"><button onClick={() => go('settings')}><Cog size={16}/>Settings</button><button className="bad" onClick={logout}><LogOut size={16}/>Log out</button></div>}</div></div></header>
       <div key={page} className="view">{page === 'dashboard' && <Dashboard go={go}/>}{page === 'professionals' && <Professionals focus={focus}/>}{page === 'patients' && <Patients focus={focus}/>}
-        {page === 'appointments' && <Appointments focus={focus}/>}{page === 'media' && <Media/>}{page === 'activity' && <Activity/>}{page === 'settings' && <Settings/>}</div></main>
+        {page === 'appointments' && <Appointments focus={focus}/>}{page === 'media' && <Media/>}{page === 'activity' && <Activity/>}{page === 'integrations' && <Integrations/>}{page === 'settings' && <Settings/>}</div></main>
     {curtain && <div className="curtain"><AnimatedLogo mode="assemble" size={220}/><img src="/brand/logos/wordmark-onDark@2x.png" alt="" width={320}/></div>}
     {out && <div className="byebye"><img src="/logo-stacked.png" alt="Homigo Care" width={220}/><p>Signing out securely</p><div className="loadbar"/></div>}</div>;
 }
@@ -79,7 +80,16 @@ function Shell({user}: {user: User}) {
 export default function App() {
   useScale();
   const [user, setUser] = useState<User | null | undefined>(undefined); const [splash, setSplash] = useState(true);
-  useEffect(() => onAuthStateChanged(auth, u => setUser(u && (u.email || '').toLowerCase() === ADMIN_EMAIL ? u : null)), []);
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async u => {
+      if (!u || (u.email || '').toLowerCase() !== ADMIN_EMAIL) { setUser(null); return; }
+      try {
+        const token = await getIdTokenResult(u, true);
+        setUser(token.claims.role === 'admin' ? u : null);
+      } catch { setUser(null); }
+    });
+    return unsub;
+  }, []);
   useEffect(() => { const t = setTimeout(() => setSplash(false), 1500); return () => clearTimeout(t); }, []);
   if (splash || user === undefined) return <div className="splash"><AnimatedLogo mode="assemble" size={240}/><img src="/logo-horizontal.png" alt="Homigo Care" width={260}/><div className="loadbar"/></div>;
   return user ? <Shell user={user}/> : <Login/>;

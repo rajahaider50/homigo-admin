@@ -53,3 +53,12 @@ Mapping: Doctor, Nurse, Physiotherapist, Midwife; Home Care Assistant and Other 
 **Family characters (Patient app art, background removed)**
 - Files: public/brand/characters/web/{boy,girl,father,mother,grandfather,grandmother,family,mother-pause,father-app,grandfather-secure}@1x/@2x.webp, avatar/{6 people}.webp (256 px), full-size PNGs in HomigoCare_Android_Assets/web/characters/full_transparent_png/.
 - Code: `familyChar()`, `familyAvatar()`, `PatBanner` in src/characters.tsx. Patients page: banner that changes with the status filter, head-shot placeholders by gender/age (and by relation for family members), empty state. Appointments empty state = father with the app, Media empty state and Settings card = grandfather with the locked folder.
+
+
+## Master prompt alignment (current repository scope)
+
+The Admin Panel now includes an **Integrations & Setup** screen for A9, Demo Mode controls, a deploy health checklist, the required `.env.example`, and Stage 1 documentation under `docs/`. Admin sign-in accepts only the configured admin email **and** a Firebase custom claim `role=admin`; set that claim from a trusted Admin SDK environment, never from the browser.
+
+This checkout is the existing Admin Panel source only. It does not contain the `/patient`, `/professional`, `/shared` Flutter projects or the Vercel server-only API required for live WhatsApp OTP, Firestore transactions, signed Cloudinary documents, EmailJS, bootstrap/seed, or APK builds. Those items are explicitly marked **NOT VERIFIED** in `docs/AUDIT_STAGE_1.md` instead of being claimed as complete.
+
+See [`docs/SETUP_CHECKLIST.md`](docs/SETUP_CHECKLIST.md), [`docs/TRACKER.md`](docs/TRACKER.md), [`docs/TECH_TRACKER.md`](docs/TECH_TRACKER.md), [`docs/ASSET_REQUESTS.md`](docs/ASSET_REQUESTS.md), and [`docs/AUDIT_STAGE_1.md`](docs/AUDIT_STAGE_1.md) before connecting real services.
