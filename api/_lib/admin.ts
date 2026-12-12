@@ -20,6 +20,12 @@ export async function requireAdmin(req: any) {
   if (!allowed) throw Object.assign(new Error('Admin permission required.'), {status: 403});
   return token;
 }
+export async function requireAdminOrSecret(req: any) {
+  const supplied = String(req.headers?.['x-bootstrap-secret'] || '');
+  const expected = String(process.env.ADMIN_API_SECRET || '');
+  if (supplied && expected && supplied === expected) return {uid: 'bootstrap', email: 'bootstrap', role: 'admin'};
+  return requireAdmin(req);
+}
 export function json(res: any, status: number, body: unknown) { res.status(status).setHeader('Content-Type', 'application/json').json(body); }
 export function method(req: any, res: any, allowed: string[]) { if (!allowed.includes(req.method)) { res.setHeader('Allow', allowed.join(', ')); json(res, 405, {error: 'Method not allowed'}); return false; } return true; }
 export function fail(res: any, error: any) { const status = Number(error?.status || 500); json(res, status, {error: status === 500 ? 'Server request failed.' : error.message, detail: process.env.NODE_ENV === 'production' && status === 500 ? undefined : error.message}); }

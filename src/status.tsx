@@ -41,12 +41,16 @@ export async function runPhaseCheck(which: PhaseName): Promise<PhaseResult> {
     if (which === 'Phase 3') {
       const token = await auth.currentUser?.getIdToken(); if (!token) throw new Error('The admin session is not authenticated.');
       const response = await fetch('/api/health'); const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.error || 'Phase 3 API health failed.');
-      const result = {phase: which, state: 'PASS' as PhaseState, message: 'Vercel API health endpoint is responding.', detail: data.firebaseAdminConfigured ? 'Firebase Admin credentials are configured.' : 'API is live, but Firebase Admin credentials are not configured.', at: Date.now()};
-      phases[which] = result; reportStatus('success', 'Phase 3 API health passed', result.detail); notify(); return result;
+      if (!data.firebaseAdminConfigured) throw new Error('Firebase Admin credentials are not configured on Vercel.');
+      const required = ['firestore', 'rtdb', 'auth', 'adminClaim'];
+      const failed = required.filter(k => !data.checks?.[k]?.ok);
+      if (failed.length) throw new Error(`Phase 3 setup is not complete: ${failed.map(k => data.checks?.[k]?.detail || k).join(' ')}`);
+      const result = {phase: which, state: 'PASS' as PhaseState, message: 'Vercel API, Firestore, Realtime Database and the admin claim are all verified.', detail: `${data.collections?.length || 0} collection contracts registered. Run Phase 3 setup from Setup & Integrations if you add a new service.`, at: Date.now()};
+      phases[which] = result; reportStatus('success', 'Phase 3 system check passed', result.detail); notify(); return result;
     }
     if (!firestoreReady || !auth.currentUser) throw new Error('Firestore client is not configured or the admin session is not authenticated.');
     await getDoc(doc(firestore, 'settings/app'));
-    const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firestore client is configured and the signed-in admin can read settings/app.', detail: 'Security rules emulator tests still require the Firebase Emulator Suite; migration of live records remains a separate controlled step.', at: Date.now()};
+    const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firestore client is configured and the signed-in admin can read settings/app.', detail: 'Collection contracts and composite indexes are provisioned by Phase 3 setup; migration of legacy RTDB records remains a separate controlled step.', at: Date.now()};
     phases[which] = result; reportStatus('success', 'Phase 2 Firestore connectivity passed', result.message); notify(); return result;
   } catch (e) {
     const result = {phase: which, state: 'ERROR' as PhaseState, message: (e as Error).message || 'Health check failed.', at: Date.now()};

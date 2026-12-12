@@ -5,13 +5,14 @@ export async function readDocument<T extends DocumentData>(path: string): Promis
   const snapshot = await getDoc(doc(firestore, path));
   return snapshot.exists() ? ({id: snapshot.id, ...snapshot.data()} as T & {id: string}) : null;
 }
+const isContractDoc = (id: string) => id === '_schema';
 export async function listCollection<T extends DocumentData>(path: string, max = 100): Promise<(T & {id: string})[]> {
   const snapshot = await getDocs(query(collection(firestore, path), limit(max)));
-  return snapshot.docs.map(item => ({id: item.id, ...item.data()} as T & {id: string}));
+  return snapshot.docs.filter(item => !isContractDoc(item.id)).map(item => ({id: item.id, ...item.data()} as T & {id: string}));
 }
 export async function listBy<T extends DocumentData>(path: string, field: string, value: string, max = 100): Promise<(T & {id: string})[]> {
   const snapshot = await getDocs(query(collection(firestore, path), where(field, '==', value), limit(max)));
-  return snapshot.docs.map(item => ({id: item.id, ...item.data()} as T & {id: string}));
+  return snapshot.docs.filter(item => !isContractDoc(item.id)).map(item => ({id: item.id, ...item.data()} as T & {id: string}));
 }
 export async function createDocument<T extends DocumentData>(path: string, data: T) {
   return addDoc(collection(firestore, path) as CollectionReference<T>, {...data, createdAt: Date.now()});

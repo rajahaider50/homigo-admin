@@ -36,6 +36,8 @@ const Err = ({e}: {e: string}) => e ? <div className="alert">Database error: {e}
 /* ---------------- Dashboard ---------------- */
 export function Dashboard({go}: {go: (p: string, id?: string) => void}) {
   const p = useList('professionals').items, pa = useList('patients').items, ap = useList('appointments').items, ac = useList('activity').items;
+  const [setup, setSetup] = useState<{ready?: boolean; firebaseAdminConfigured?: boolean} | null>(null);
+  useEffect(() => { fetch('/api/health').then(r => r.json()).then(setSetup).catch(() => { /* health banner is optional */ }); }, []);
   const today = new Date().toISOString().slice(0, 10);
   const days = Array.from({length: 7}, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return {k: d.toISOString().slice(0, 10), l: d.toLocaleDateString('en', {weekday: 'short'})}; });
   const per = days.map(d => (ap || []).filter(a => a.date === d.k).length), mx = Math.max(1, ...per);
@@ -49,7 +51,9 @@ export function Dashboard({go}: {go: (p: string, id?: string) => void}) {
     {n: approved.length, label: 'Verified professionals', line: 'Doctors, nurses and therapists approved by you, live right now.', color: '#F97E4E'},
     {n: ap?.length ?? 0, label: 'Appointments tracked', line: 'Every booking, confirmation and cancellation, in real time.', color: '#F5B73B'},
     {n: (ap || []).filter(a => a.status === 'COMPLETED').length, label: 'Visits completed', line: 'Care delivered at home, because care begins at home.', color: '#16A34A'}];
-  return <div className="page"><Hero name="Admin" pending={pend.length} go={() => go('professionals')}/><Story items={story}/><Head t="Overview" s="Live numbers. Every card updates in real time."/>
+  return <div className="page"><Hero name="Admin" pending={pend.length} go={() => go('professionals')}/><Story items={story}/>
+    {setup && !setup.ready && <div className="intro" style={{marginTop: 12}}><span className="iicon"><ShieldCheck size={20}/></span><div><b>Phase 3 setup is pending</b><p>Run the protected initializer once to create the Firestore collections, real settings, counters and the role=admin claim.</p></div><button className="btn sm" onClick={() => go('integrations')}>Open setup</button></div>}
+    <Head t="Overview" s="Live numbers. Every card updates in real time."/>
     <div className="stats">{cards.map((c, i) => <button key={c.l} className={`card stat ${c.w && c.v > 0 ? 'pulse' : ''}`} style={{animationDelay: `${i * 60}ms`}} onClick={() => go(c.to)}><span className="sicon"><c.i size={22}/></span><div><b><Count to={c.v}/></b><small>{c.l}</small></div></button>)}</div>
     <div className="three"><div className="card"><h3>Appointments, last 7 days</h3><div className="bars">{per.map((v, i) => <div key={i} className="bar"><span className="val">{v}</span><div className="fill" style={{height: `${(v / mx) * 100}%`, animationDelay: `${i * 70}ms`}}/><small>{days[i].l}</small></div>)}</div></div>
       <div className="card"><h3>Professionals by specialty</h3>{ents.length === 0 ? <Empty text="No approved professionals yet."/> : <div className="donutbox"><svg viewBox="0 0 42 42" width="150" height="150"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#E3ECEE" strokeWidth="5"/>
@@ -218,7 +222,7 @@ export function Settings() {
   const app = useObject('settings/app'); const [f, setF] = useState<Record<string, string>>({}); const [saved, setSaved] = useState(''); const [pw, setPw] = useState({cur: '', n: '', c: ''}); const [pm, setPm] = useState<{ok: boolean; t: string} | null>(null);
   const [phase, setPhase] = useState<Record<string, PhaseResult>>(getPhaseResults()); const [running, setRunning] = useState<string>('');
   useEffect(() => { if (app) setF(Object.fromEntries(Object.entries(app).map(([k, v]) => [k, str(v)]))); }, [app]);
-  async function saveApp(e: FormEvent) { e.preventDefault(); const {emergencyNumber = '', disclaimerEn = '', disclaimerUr = '', maintenanceMessage = ''} = f; await put('settings/app', {emergencyNumber, disclaimerEn, disclaimerUr, maintenanceMessage, updatedAt: Date.now()}); await log('App settings updated', 'settings'); setSaved('Saved'); setTimeout(() => setSaved(''), 2000); }
+  async function saveApp(e: FormEvent) { e.preventDefault(); const {emergencyNumber = '', disclaimerEn = '', disclaimerUr = '', maintenanceMessage = ''} = f; await put('settings/app', {emergencyNumber, disclaimerEn, disclaimerUr, disclaimer: {en: disclaimerEn, ur: disclaimerUr}, maintenanceMessage, updatedAt: Date.now()}); await log('App settings updated', 'settings'); setSaved('Saved'); setTimeout(() => setSaved(''), 2000); }
   async function changePw(e: FormEvent) { e.preventDefault(); setPm(null);
     if (pw.n.length < 8 || !/\d/.test(pw.n)) return setPm({ok: false, t: 'New password needs at least 8 characters and one number.'}); if (pw.n !== pw.c) return setPm({ok: false, t: 'Passwords do not match.'});
     try { const u = auth.currentUser!; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pw.cur)); await updatePassword(u, pw.n); await log('Admin password changed', 'settings'); setPm({ok: true, t: 'Password updated.'}); setPw({cur: '', n: '', c: ''}); } catch { setPm({ok: false, t: 'Current password is incorrect, or sign in again and retry.'}); } }

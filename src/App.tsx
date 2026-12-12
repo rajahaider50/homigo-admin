@@ -14,7 +14,7 @@ import {reportStatus, StatusConsole} from './status';
 type Page = 'dashboard' | 'professionals' | 'patients' | 'appointments' | 'media' | 'activity' | 'integrations' | 'settings';
 const NAV: {id: Page; label: string; icon: typeof Users}[] = [
   {id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard}, {id: 'professionals', label: 'Professionals', icon: Stethoscope}, {id: 'patients', label: 'Patients', icon: Users},
-  {id: 'appointments', label: 'Appointments', icon: CalendarCheck}, {id: 'media', label: 'Media Library', icon: ImageUp}, {id: 'activity', label: 'Activity Log', icon: History}, {id: 'integrations', label: 'Integrations', icon: ShieldCheck}, {id: 'settings', label: 'Settings', icon: Cog}];
+  {id: 'appointments', label: 'Appointments', icon: CalendarCheck}, {id: 'media', label: 'Media Library', icon: ImageUp}, {id: 'activity', label: 'Activity Log', icon: History}, {id: 'integrations', label: 'Setup', icon: ShieldCheck}, {id: 'settings', label: 'Settings', icon: Cog}];
 
 function Login() {
   const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [show, setShow] = useState(false);

@@ -1,48 +1,104 @@
-# Homigo Care setup checklist
+# Homigo Care production setup checklist
 
-This repository contains the Admin Panel prototype. It is a school-pitch prototype, not a real medical service. Do not upload real CNICs, patient records, or medical reports.
+This is the real setup guide for the admin panel and Firebase backend. No demo OTP, fake seed data or prototype mode is used. Phase 3 creates the production baseline; real patients, professionals and appointments are added only through the apps or the admin panel.
 
-## Stage 0 — local and Vercel setup
+## 1. Prerequisites (already live for this project)
 
-1. Clone the repository and run `npm ci`.
-2. Copy `.env.example` to `.env.local` and replace only the Firebase web configuration and client-safe Cloudinary values.
-3. Never add `.env`, `.env.local`, service-account JSON, Cloudinary API secrets, EmailJS private keys, WhatsApp tokens, or bootstrap secrets to Git.
-4. Run `npm run build` before every deployment.
-5. Import the repository into Vercel as a Vite project. The current SPA rewrite is in `vercel.json`.
-6. Add the same `VITE_*` values in Vercel Project → Settings → Environment Variables, then redeploy.
-7. Add the deployed Vercel domain to Firebase Authentication → Settings → Authorized domains.
+| Item | Value |
+|---|---|
+| Firebase project | `homigo-care-production` |
+| Realtime Database | `asia-southeast1`, already ACTIVE |
+| Firestore | `asia-south1`, `(default)` database |
+| Auth | Email/Password enabled; admin `admin@gmail.com` |
+| Vercel project | `homigo-admin`, production https://homigo-admin-three.vercel.app |
+| GitHub | `rajahaider50/homigo-admin`, branch `main` → auto production deploy |
+| Cloudinary | cloud `dv3auxvfg`, unsigned preset `HOMIGO` |
 
-## Firebase
+Server-only Vercel variables (Project → Settings → Environment Variables):
 
-1. Create one Firebase project.
-2. Create a Web app and copy its client config to the `VITE_*` variables.
-3. Enable Authentication → Sign-in method → Email/Password.
-4. Create the admin user `admin@homigocare.pk` (or the email in `VITE_ADMIN_EMAIL`). Use a password with at least 8 characters and one number.
-5. Create Realtime Database in the nearest supported region and publish `database.rules.json`.
-6. Set a custom claim `role=admin` on the admin account through a trusted server/Admin SDK. The browser must never contain a service-account key.
-7. Create Firestore, indexes, and production rules for the mobile apps separately; this admin repository currently reads its legacy RTDB paths for compatibility.
+```
+FIREBASE_PROJECT_ID
+FIREBASE_CLIENT_EMAIL
+FIREBASE_PRIVATE_KEY
+FIREBASE_DATABASE_URL
+ADMIN_EMAIL
+ADMIN_API_SECRET
+```
 
-## Cloudinary
+Public Vercel variables:
 
-1. Create a Cloudinary account and configure an upload preset appropriate for the intended environment.
-2. Put only the cloud name and preset name in Vercel `VITE_*` variables.
-3. Do not put the API secret in the browser. Private document uploads and signed URLs require the Vercel server API from the master prompt; this repository marks that work NOT VERIFIED until the owner provides the server credentials.
+```
+VITE_FIREBASE_API_KEY
+VITE_FIREBASE_AUTH_DOMAIN
+VITE_FIREBASE_PROJECT_ID
+VITE_FIREBASE_APP_ID
+VITE_FIREBASE_DATABASE_URL
+VITE_ADMIN_EMAIL
+VITE_CLOUDINARY_CLOUD_NAME
+VITE_CLOUDINARY_UPLOAD_PRESET
+```
 
-## EmailJS / WhatsApp / Vercel API
+Never commit `.env.local`, service-account JSON, private keys or provider tokens.
 
-The Vercel API now provides health, protected bootstrap, protected status actions, protected review writes, and a locked reset endpoint. Add `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_API_SECRET` as Vercel server-only variables before calling protected routes. WhatsApp and EmailJS remain NOT VERIFIED until their provider adapters and secrets are configured.
+## 2. Deploy Firebase rules and indexes
 
-## Production defaults
+From the repository root:
 
-- Legacy demo mode, demo OTP and demo phone numbers are removed.
-- Emergency number defaults to `1122` and can be changed from Admin Settings.
-- Real authentication and server-verified actions are required; do not use fake patient data in a connected production project.
+```bash
+cd firebase
+firebase deploy --only firestore:rules,firestore:indexes,database --project homigo-care-production
+```
 
-## Verification commands
+Expected: Firestore rules match `firebase/firestore.rules`, Realtime Database rules match `firebase/database.rules.json`, and all 9 composite indexes exist (`firebase firestore:indexes --project homigo-care-production`).
+
+## 3. Run Phase 3 from the admin panel
+
+1. Sign in at https://homigo-admin-three.vercel.app as `admin@gmail.com`.
+2. Open **Setup** (formerly Integrations).
+3. Click **Run Phase 3 setup now**.
+4. Confirm every step shows `PASS`.
+
+The initializer is idempotent and safe to run again. It performs these real operations:
+
+- Finds or creates the Auth admin user and sets the `role=admin` custom claim.
+- Writes `settings/app` and `settings/integrations` (non-secret metadata only).
+- Writes `config/cities` (4) and `config/specialties` (17).
+- Creates the schema contract document for all 15 Firestore collections, so the collections exist before the first real record: `professionals`, `patients`, `appointments`, `slotLocks`, `reviews`, `notifications`, `admins`, `auditLogs`, `settings`, `config`, `counters`, `media`, `secrets`, `otpSessions`, `rateLimits`.
+- Writes `counters/stats` from the live database contents.
+- Writes RTDB `settings/app`, `config/cities`, `config/specialties`, `meta/setup` and a real `liveActivity` event.
+- Removes only records explicitly flagged `isDemo: true` / `demo: true`, and removes legacy `demoMode`, `demoPhones` and `allowEarlyComplete` settings keys.
+- Appends an `auditLogs` entry and stores the run summary in `_meta/provisioning`.
+
+## 4. Remove legacy test/demo rows once
+
+The old RTDB rows were test data, not production records. From **Setup → Legacy demo/test cleanup**, type `RESET DEMO` and confirm. This clears the legacy RTDB `professionals`, `patients`, `appointments`, `notifications`, `media`, `reviews`, `slotLocks` and `activity` rows, plus any Firestore document flagged as demo. Settings, config, schema contracts and real records are preserved.
+
+Take a backup before running it if the project contains anything you may need later.
+
+## 5. Verify
+
+```bash
+curl -s https://homigo-admin-three.vercel.app/api/health
+```
+
+Expected: HTTP 200 with `"ready": true` and `checks.firestore`, `checks.rtdb`, `checks.auth`, `checks.adminClaim` all `ok: true`.
+
+Protected routes without a token must return JSON 401, not 500:
+
+```bash
+curl -s -X POST https://homigo-admin-three.vercel.app/api/provision -H 'Content-Type: application/json' -d '{}'
+```
+
+Build check before every deploy:
 
 ```bash
 npm ci
 npm run build
 ```
 
-`npm audit` currently reports dependency advisories from the installed lockfile; review them before a public launch.
+## 6. Production rules
+
+- `settings/app` is the source of app content: emergency number, disclaimer EN/UR, notification toggles and maintenance message. Admin Settings writes both the flat `disclaimerEn` / `disclaimerUr` fields and the contract `disclaimer {en, ur}` object.
+- Firestore is the long-term app database; the admin screens still read the legacy RTDB paths until the controlled Phase 2 data migration is completed.
+- Never expose service-account credentials to the browser. Provisioning and protected actions run only through Vercel with the Firebase Admin SDK.
+- Optional providers (EmailJS, WhatsApp OTP, signed Cloudinary uploads) stay `configured: false` until their server secrets are added. They are not required for Phase 3.
