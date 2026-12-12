@@ -133,9 +133,8 @@ const isLegacyText = (value: unknown) => /prototype|school|demo|پروٹوٹائ
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export type ProvisionActor = {uid: string; email?: string};
-export type ProvisionMode = 'initialize' | 'reset-demo';
 
-export async function runProvisioning(actor: ProvisionActor, mode: ProvisionMode = 'initialize') {
+export async function runProvisioning(actor: ProvisionActor) {
   if (!adminConfigured()) throw Object.assign(new Error('Firebase Admin credentials are not configured on the server.'), {status: 503});
   const {auth, firestore, database} = services();
   const steps: Step[] = [];
@@ -173,20 +172,7 @@ export async function runProvisioning(actor: ProvisionActor, mode: ProvisionMode
     step('auth', 'Admin account and role=admin claim', 'ERROR', errorText(e));
   }
 
-  // 2. Reset legacy demo data when explicitly requested.
-  let legacyDeleted = 0;
-  if (mode === 'reset-demo') {
-    try {
-      const rtdbDeleted = await resetLegacyRtdb(database);
-      const firestoreDeleted = await resetLegacyFirestore(firestore);
-      legacyDeleted = rtdbDeleted + firestoreDeleted;
-      step('legacy-reset', 'Remove legacy demo/test records', 'PASS', `Removed ${rtdbDeleted} RTDB record(s) and ${firestoreDeleted} Firestore record(s). Schema documents were preserved.`, legacyDeleted);
-    } catch (e) {
-      step('legacy-reset', 'Remove legacy demo/test records', 'ERROR', errorText(e));
-    }
-  }
-
-  // 3. Firestore application settings + integration metadata.
+  // 2. Firestore application settings + integration metadata.
   try {
     const appRef = firestore.doc('settings/app');
     const existing = (await appRef.get()).data() || {};
@@ -324,15 +310,15 @@ export async function runProvisioning(actor: ProvisionActor, mode: ProvisionMode
       actorUid: adminUid,
       actorEmail: adminEmail,
       actorRole: 'ADMIN',
-      action: mode === 'reset-demo' ? 'system:reset-demo' : 'system:initialize',
+      action: 'system:initialize',
       targetType: 'system',
       targetId: 'phase-3',
-      summary: mode === 'reset-demo' ? 'Phase 3 setup ran and legacy demo/test records were removed.' : 'Phase 3 system initialization completed.',
+      summary: 'Phase 3 system initialization completed.',
       entity: 'system/phase-3',
       runId,
       createdAt: FieldValue.serverTimestamp(),
     });
-    await database.ref('liveActivity').push({text: mode === 'reset-demo' ? 'Phase 3 setup: legacy demo data removed' : 'Phase 3 system initialized', type: 'settings', at: Date.now(), by: adminEmail});
+    await database.ref('liveActivity').push({text: 'Phase 3 system initialized', type: 'settings', at: Date.now(), by: adminEmail});
     step('audit', 'Audit log + live activity', 'PASS', 'Setup recorded in auditLogs and liveActivity.', 2);
   } catch (e) {
     step('audit', 'Audit log + live activity', 'ERROR', errorText(e));
@@ -342,12 +328,11 @@ export async function runProvisioning(actor: ProvisionActor, mode: ProvisionMode
   try {
     await firestore.doc('_meta/provisioning').set({
       lastRunId: runId,
-      lastMode: mode,
       lastStartedAt: startedAt,
       lastFinishedAt: nowIso(),
       lastActor: adminEmail,
       steps,
-      demo: {firestoreDeleted: demoFirestore, rtdbDeleted: demoRtdb, settingsFieldsRemoved: demoFields, legacyDeleted},
+      demo: {firestoreDeleted: demoFirestore, rtdbDeleted: demoRtdb, settingsFieldsRemoved: demoFields},
       updatedAt: FieldValue.serverTimestamp(),
       createdAt: FieldValue.serverTimestamp(),
     }, {merge: true});
@@ -359,11 +344,10 @@ export async function runProvisioning(actor: ProvisionActor, mode: ProvisionMode
   return {
     ok: errors.length === 0,
     runId,
-    mode,
     startedAt,
     finishedAt: nowIso(),
     admin: {uid: adminUid, email: adminEmail, created: adminCreated, claimSet},
-    demo: {firestoreDeleted: demoFirestore, rtdbDeleted: demoRtdb, settingsFieldsRemoved: demoFields, legacyDeleted},
+    demo: {firestoreDeleted: demoFirestore, rtdbDeleted: demoRtdb, settingsFieldsRemoved: demoFields},
     stats,
     steps,
   };
@@ -441,31 +425,4 @@ async function deleteFlaggedRtdbDemo(database: any, nodes: string[]) {
   return removed;
 }
 
-async function resetLegacyRtdb(database: any) {
-  const nodes = ['professionals', 'patients', 'appointments', 'notifications', 'media', 'reviews', 'slotLocks', 'activity'];
-  let removed = 0;
-  for (const node of nodes) {
-    const snap = await database.ref(node).get();
-    if (!snap.exists()) continue;
-    const value = snap.val();
-    removed += value && typeof value === 'object' ? Object.keys(value).length : 1;
-    await database.ref(node).remove();
-  }
-  return removed;
-}
 
-async function resetLegacyFirestore(firestore: any) {
-  const collections = [...DATA_COLLECTIONS, ...SERVER_COLLECTIONS];
-  let removed = 0;
-  for (const name of collections) {
-    const snap = await firestore.collection(name).get();
-    const docs = snap.docs.filter((d: any) => d.id !== '_schema');
-    for (let i = 0; i < docs.length; i += 400) {
-      const batch = firestore.batch();
-      docs.slice(i, i + 400).forEach((d: any) => batch.delete(d.ref));
-      await batch.commit();
-    }
-    removed += docs.length;
-  }
-  return removed;
-}

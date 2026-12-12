@@ -69,11 +69,16 @@ The initializer is idempotent and safe to run again. It performs these real oper
 - Removes only records explicitly flagged `isDemo: true` / `demo: true`, and removes legacy `demoMode`, `demoPhones` and `allowEarlyComplete` settings keys.
 - Appends an `auditLogs` entry and stores the run summary in `_meta/provisioning`.
 
-## 4. Remove legacy test/demo rows once
+## 4. Legacy test rows
 
-The old RTDB rows were test data, not production records. From **Setup → Legacy demo/test cleanup**, type `RESET DEMO` and confirm. This clears the legacy RTDB `professionals`, `patients`, `appointments`, `notifications`, `media`, `reviews`, `slotLocks` and `activity` rows, plus any Firestore document flagged as demo. Settings, config, schema contracts and real records are preserved.
+The legacy RTDB test rows were cleared once during the Phase 3 cut-over. Backups are stored outside Git at:
 
-Take a backup before running it if the project contains anything you may need later.
+```
+/root/homigo-inputs/rtdb-backup-2026-12-12.json
+/root/homigo-inputs/firestore-backup-2026-12-12.json
+```
+
+There is no destructive reset button. Future Phase 3 runs delete only records explicitly flagged `isDemo: true` / `demo: true`; real patients, professionals and appointments are never removed by the initializer.
 
 ## 5. Verify
 

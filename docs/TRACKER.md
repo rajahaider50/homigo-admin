@@ -75,6 +75,7 @@ Fixes shipped in this session:
 - Firestore documents: `settings/app`, `settings/integrations`, `config/cities` (4), `config/specialties` (17), `counters/stats`, `admins/{uid}`, `auditLogs`, `_meta/schema`, `_meta/provisioning`.
 - RTDB nodes: `settings/app`, `config/cities`, `config/specialties`, `meta/setup`, `counters/stats`, `liveActivity`.
 - Legacy demo/test data removed: `professionals` 2, `patients` 6, `activity` 9, plus the old WhatsApp/prototype disclaimer text. Local backups saved outside Git.
+- Destructive `RESET DEMO` mode and its button were removed after the cut-over. Provisioning now deletes only records explicitly flagged `isDemo` / `demo`; the initializer cannot wipe real records.
 - Firestore composite indexes: 9 live (verified with `firebase firestore:indexes`).
 - Live Firestore rules match `firebase/firestore.rules`; live RTDB rules match `firebase/database.rules.json`.
 - `runProvisioning` executed twice (idempotent); second run reported `Admin user already had role=admin` and all steps PASS.
