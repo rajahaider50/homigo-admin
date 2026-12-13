@@ -166,7 +166,7 @@ export async function getCloudinaryConfig(): Promise<CloudinaryConfig> {
 }
 
 export async function getAdminConfig() {
-  const raw = await readRaw().catch(() => ({}));
+  const raw = await readRaw().catch((): Record<string, any> => ({}));
   const settings = normalize(raw);
   const secrets = await allSecrets();
   const ready = {
