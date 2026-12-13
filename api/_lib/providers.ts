@@ -124,6 +124,38 @@ export async function sendWhatsAppText(phone: NormalizedPhone, text: string) {
   return {ok: providerSaysOk(result), message: providerMessage(result)};
 }
 
+export async function checkWhatsAppGateway() {
+  const config = await getWhatsAppConfig();
+  if (!config.baseUrl) throw appError('WHATSAPP_URL_MISSING', 'Add the WhatsApp gateway base URL in Setup.', 503);
+  if (!config.apiKey) throw appError('OTP_NOT_CONFIGURED', 'Add the WhatsApp gateway API key in Setup before checking the gateway.', 503);
+  if (!/^[a-z0-9-]+$/i.test(config.authHeader)) throw appError('WHATSAPP_HEADER_INVALID', 'The WhatsApp auth header name is invalid.', 400);
+  const url = safeUrl(config.baseUrl, '/api/v1/status');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, {headers: {[config.authHeader]: config.apiKey}, signal: controller.signal});
+    const text = await response.text();
+    let data: any = null;
+    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+    if (!response.ok) {
+      throw appError('WHATSAPP_STATUS_FAILED', String(data?.error || `Gateway responded with HTTP ${response.status}.`).slice(0, 300), 502);
+    }
+    const bots = Array.isArray(data?.bots) ? data.bots : [];
+    return {
+      ready: Boolean(data?.ready),
+      name: String(data?.name || 'WhatsApp OTP gateway'),
+      version: String(data?.version || ''),
+      bots: bots.slice(0, 10).map((bot: any) => ({id: String(bot?.id || ''), label: String(bot?.label || ''), ready: Boolean(bot?.ready), status: String(bot?.status || '')})),
+    };
+  } catch (e) {
+    if (e instanceof AppError) throw e;
+    const message = e instanceof Error && e.name === 'AbortError' ? 'The WhatsApp gateway did not respond in time.' : 'The WhatsApp gateway could not be reached.';
+    throw appError('PROVIDER_UNREACHABLE', message, 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type EmailInput = {
   to: string;
   toName?: string;

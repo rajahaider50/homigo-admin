@@ -125,9 +125,14 @@ Open **Setup** and save the credentials there. Empty secret fields keep the curr
 
 ### WhatsApp OTP gateway
 
-1. Enter the gateway **Base URL** (default `https://whatsapp-otp.bot-keep.xyz`), auth header (default `x-api-key`), send path and verify path.
-2. Save the **WhatsApp gateway API key**.
-3. Use **Real OTP test**: enter any Pakistani mobile number, click **Send OTP**, enter the code received on WhatsApp and click **Verify OTP**.
+The gateway is the owner's **WhatsApp OTP Pro Bot** (`https://whatsapp-otp.bot-keep.xyz`, source `rajahaider50/WhatsApp-OTP-Pro-Bot`). Homigo talks to it through its documented API (`x-api-key` + `/api/v1/send-otp`, `/api/v1/verify-otp`).
+
+1. Open the gateway admin panel (`<Base URL>/admin.html`) and log in. If no admin password is set, request a verification code and read it from the gateway console / `ADMIN-CODE.txt` on the gateway host.
+2. Link at least one WhatsApp bot (QR or pairing code) and confirm it appears online.
+3. Open **API Keys → Generate Key**, give it a label (for example `Homigo Care admin`) and an optional daily limit, then copy the key immediately — the full key is shown only once.
+4. In Homigo **Setup → WhatsApp OTP gateway**, keep the Base URL, auth header and paths, paste the key into **WhatsApp gateway API key** and click **Save integration settings**.
+5. Click **Check gateway status**. The admin API calls the gateway `/api/v1/status` and lists the gateway version plus every bot's online state.
+6. Use **Real OTP test**: enter any Pakistani mobile number, click **Send OTP**, enter the code received on WhatsApp and click **Verify OTP**.
 
 Admin test mode never creates a Firebase user. The public app flow (`POST /api/otp/send` with `role: patient|professional`) creates or finds the Auth user and returns a Firebase custom token only after a successful verification. OTP codes are never stored in plaintext, logged or returned in an API response.
 
@@ -153,6 +158,7 @@ Lifetime, resend cooldown, per-number/per-IP hourly caps, wrong-attempt limit an
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
 | `/api/otp/send` | POST | public (rate-limited) or admin for `test:true` | Send a real WhatsApp OTP |
+| `/api/otp/send` | GET | admin claim | Live gateway status: `ready`, version and connected bots |
 | `/api/otp/verify` | POST | public (rate-limited) or admin for `test:true` | Verify OTP; public flow returns a Firebase custom token |
 | `/api/upload/sign` | POST | Firebase ID token | Issue signed Cloudinary upload parameters |
 | `/api/upload/sign` | DELETE | Firebase ID token | Delete an uploaded asset |

@@ -19,7 +19,7 @@ Phase 3 is live: the owner can re-run the idempotent initializer from **Setup** 
 
 The one open acceptance item is provider credentials. Open **Setup** in the admin panel and save:
 
-1. The WhatsApp OTP gateway API key → then use **Real OTP test** to send and verify a code on any number.
+1. The WhatsApp OTP gateway API key → then use **Check gateway status** (live bots) and **Real OTP test** to send and verify a code on any number.
 2. EmailJS service ID, template ID, public key and private key → then **Send test email**.
 3. Cloudinary API key and secret → then **Test upload signature**.
 

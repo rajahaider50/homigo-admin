@@ -26,7 +26,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | INF-03 | Firestore migration and shared `types.ts` | [x] | `src/types.ts`, `src/firestore.ts`; admin data layer (`src/lib.tsx`) now reads/writes Firestore collections with Timestamp-safe formatting; RTDB keeps only the `settings/app` and `liveActivity` mirrors |
 | INF-07 | Firestore contract verification | [~] | `npm run phase2:check` passed; live rules and 9 indexes deployed; emulator allow/deny tests NOT VERIFIED |
 | INF-04 | Vercel server API | [x] | `api/health.ts`, `api/provision.ts`, `api/status.ts`, `api/review.ts`, `api/notify.ts`, `api/otp/*`, `api/upload/sign.ts`, `api/admin/*`; Phase 4 health is live; protected routes return JSON 401 without a token; all routes fit the 12-function limit |
-| INF-05 | OTP / WhatsApp adapter | [~] | `api/otp/send.ts`, `api/otp/verify.ts`, `api/_lib/otp.ts`, `api/_lib/providers.ts`; phone validation, hashed sessions, per-phone/IP limits, admin test mode and custom-token flow deployed. Real send NOT VERIFIED until the owner saves the gateway key |
+| INF-05 | OTP / WhatsApp adapter | [~] | `api/otp/send.ts`, `api/otp/verify.ts`, `api/_lib/otp.ts`, `api/_lib/providers.ts`; phone validation, hashed sessions, per-phone/IP limits, admin test mode, custom-token flow and a live gateway check (`GET /api/otp/send` → gateway `/api/v1/status`, bots listed) deployed against `whatsapp-otp.bot-keep.xyz`. Real send NOT VERIFIED until the owner saves the gateway key |
 | INF-06 | Signed Cloudinary / EmailJS notifications | [~] | `api/upload/sign.ts`, `api/admin/doc-url.ts`, `api/notify.ts`; signing and test-email contracts deployed; unsigned Cloudinary test passed; signed upload and real email NOT VERIFIED until API key/secret and EmailJS credentials are saved |
 | A1 | Admin login | [~] | `src/App.tsx`; live app shell rendered with a real admin custom-token session (0 console errors); owner password login NOT VERIFIED |
 | A2 | Dashboard | [x] | `src/pages.tsx`; live Firestore reads rendered live counts and recent `auditLogs` activity |
@@ -34,7 +34,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | A6 | Patients | [~] | `src/pages.tsx`; screen rendered live; status/delete now runs through `/api/admin/patient-status` (Auth disable/revoke, soft delete, notify, audit). No real patient record was mutated |
 | A7 | Appointments | [~] | `src/pages.tsx`; screen rendered live; cancel/delete releases matching `slotLocks`, sends notifications and email events. No real appointment was mutated |
 | A8 | Settings | [x] | `src/pages.tsx`; screen rendered live; `settings/app` saves to Firestore and mirrors to RTDB; Phase 4/5 health controls present |
-| A9 | Setup & Integrations surface | [x] | `src/integrations.tsx`; browser-verified credential forms, encrypted-secret mask, real OTP test, EmailJS test, Cloudinary signature test, OTP policy, health and Phase 3 initializer |
+| A9 | Setup & Integrations surface | [x] | `src/integrations.tsx`; browser-verified credential forms, encrypted-secret mask, real OTP test, EmailJS test, Cloudinary signature test, OTP policy, health and Phase 3 initializer. WhatsApp section also links to the gateway admin panel and runs a live gateway/bot status check through `GET /api/otp/send` |
 | A10 | Activity log | [x] | `src/pages.tsx`; live `auditLogs` render with actor/type/time, search, type filter and CSV export |
 | QA-02 | Settings Phase 1/2 run controls | [x] | `src/pages.tsx`; Phase 1 performs live auth/RTDB/default-node read; Phase 2 reads live Firestore `settings/app` with the signed-in admin |
 | QA-03 | Phase 3 health control | [x] | Settings and Integrations call the deep `/api/health`; Firestore, RTDB, Auth, admin claim and optional providers are reported individually; Phase 3 initializer verified live |
@@ -126,6 +126,21 @@ Browser run (Playwright 1.66 full Chromium, real admin custom-token session) aga
 ### Phase 4 provider configuration
 
 Admin-managed secrets are stored as AES-256-GCM ciphertext in server-only Firestore `secrets/*` documents. Non-secret integration settings live in `settings/integrations`. Every getter falls back to `WHATSAPP_API_KEY`, `EMAILJS_PRIVATE_KEY`, `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`. The browser only receives `configured`, `source`, a masked hint and `updatedAt`.
+
+### WhatsApp OTP Pro Bot integration — 13 Dec 2026
+
+- Source reviewed: `github.com/rajahaider50/WhatsApp-OTP-Pro-Bot` (`server.js`, `GUIDE.md`). Public API contract used by Homigo: `POST /api/v1/send-otp`, `POST /api/v1/verify-otp`, `GET /api/v1/status`, all with the `x-api-key` header. Admin APIs (`/api/admin/keys/generate`, `/api/admin/state`) require an admin session and were not called.
+- Gateway reachability: `GET https://whatsapp-otp.bot-keep.xyz/` → **200**; `POST /api/v1/send-otp` without a key → **401** `{"ok":false,"error":"Missing x-api-key header."}`. The gateway is live and enforcing keys.
+- New admin capability: `GET /api/otp/send` (admin claim) calls the gateway `/api/v1/status` and returns `ready`, name, version and connected bots. The Setup screen links to `<Base URL>/admin.html` and shows the bot list with online/offline pills.
+- `esbuild` checks for `api/otp/send.ts` and `api/_lib/providers.ts` → PASS; `npm run build` → PASS.
+- 12-function Vercel limit preserved (no new route; the existing OTP route accepts GET for status).
+- Still NOT VERIFIED: an authenticated gateway status response and a real OTP round trip, because the gateway API key has not been generated yet. The key is created in the bot's admin panel (**API Keys → Generate Key**) and has to be pasted into Homigo **Setup**.
+
+### Cloudinary MCP servers (agent tooling)
+
+- Added remote MCP servers `cloudinary-assets`, `cloudinary-config`, `cloudinary-metadata` and `cloudinary-analysis` to the OpenCode global config (`https://*.mcp.cloudinary.com/mcp`).
+- Remote Cloudinary MCP supports OAuth2 or API-key headers (`cloudinary-url: cloudinary://api_key:api_secret@cloud_name`). Authentication is pending Cloudinary credentials; no Cloudinary API key/secret exists in the repo or Vercel env (only cloud name `dv3auxvfg` and unsigned preset `HOMIGO`).
+- Until credentials are supplied, the MCP servers remain configured but unauthenticated. Once the owner provides the API key/secret, the same values will be saved in Homigo **Setup** and used for the MCP headers.
 
 Still NOT VERIFIED in Phase 4:
 

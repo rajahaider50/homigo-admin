@@ -56,6 +56,7 @@ export function Integrations() {
   const [otpTest, setOtpTest] = useState({phone: '', otp: '', sent: '', verifying: false, result: ''});
   const [emailTest, setEmailTest] = useState({to: '', subject: 'Homigo Care test email', message: 'This is a real test email from the Homigo Care admin panel.', busy: false, result: ''});
   const [cloudTest, setCloudTest] = useState<{busy: boolean; result: string}>({busy: false, result: ''});
+  const [gatewayTest, setGatewayTest] = useState<{busy: boolean; result: string; data?: {ready: boolean; name: string; version: string; bots: Array<{id: string; label: string; ready: boolean; status: string}>}}>({busy: false, result: ''});
 
   const services: Service[] = useMemo(() => {
     const c = health.data?.checks || {};
@@ -196,6 +197,19 @@ export function Integrations() {
     }
   }
 
+  async function checkGateway() {
+    setGatewayTest(t => ({...t, busy: true, result: ''}));
+    try {
+      const data = await apiFetch('/api/otp/send', 'GET') as {gateway: {ready: boolean; name: string; version: string; bots: Array<{id: string; label: string; ready: boolean; status: string}>}};
+      const g = data.gateway;
+      const online = g.bots.filter(b => b.ready).length;
+      setGatewayTest({busy: false, data: g, result: `${g.name}${g.version ? ` v${g.version}` : ''} reached · ${g.ready ? 'accepting OTP requests' : 'no bot is ready'}. ${online}/${g.bots.length} bot(s) online.`});
+      await log(`WhatsApp gateway checked: ${g.ready ? 'ready' : 'not ready'}, ${online}/${g.bots.length} bots online`, 'otp');
+    } catch (e) {
+      setGatewayTest({busy: false, data: undefined, result: `Gateway check failed: ${(e as Error).message}`});
+    }
+  }
+
   const isRunning = provision.state === 'running';
   const result = provision.data;
   const secretRow = (key: string) => {
@@ -236,6 +250,13 @@ export function Integrations() {
         <label>Message path (optional)<input value={form.whatsapp.messagePath} onChange={e => setSection('whatsapp', {messagePath: e.target.value})} placeholder="/api/v1/send-message"/></label>
       </div>
       <div className="service-list" style={{marginTop: 8}}>{secretRow('whatsappApiKey')}</div>
+      <div className="row l" style={{marginTop: 8, flexWrap: 'wrap'}}>
+        <button className="btn sm ghost" type="button" onClick={checkGateway} disabled={gatewayTest.busy}>{gatewayTest.busy ? <span className="spin"/> : <RefreshCw size={14}/>}Check gateway status</button>
+        <a className="btn sm ghost" href={`${form.whatsapp.baseUrl.replace(/\/+$/, '')}/admin.html`} target="_blank" rel="noreferrer"><Server size={14}/>Open gateway admin panel</a>
+        <small className="muted">In the gateway panel: API Keys → Generate Key, then paste it above and save. The gateway needs at least one linked WhatsApp bot.</small>
+      </div>
+      {gatewayTest.result && <div className={/failed/i.test(gatewayTest.result) ? 'alert' : 'alert okbox'} style={{marginTop: 8}}>{gatewayTest.result}</div>}
+      {gatewayTest.data?.bots?.length ? <div className="service-list" style={{marginTop: 8}}>{gatewayTest.data.bots.map(b => <div className="srow" key={b.id}><MessageCircle size={18}/><div><b>{b.label || b.id}</b><small>{b.status || (b.ready ? 'online' : 'offline')}</small></div><Pill s={b.ready ? 'APPROVED' : 'REJECTED'}/></div>)}</div> : null}
 
       <h4 style={{marginTop: 20}}>EmailJS notifications</h4>
       <div className="grid2">
