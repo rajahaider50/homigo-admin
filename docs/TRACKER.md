@@ -47,7 +47,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 
 ## Delivery gate
 
-Phase 1–3 are live and verified. Phase 4 APIs and all Phase 5 admin screens are deployed and browser-verified. The only remaining Phase 4 acceptance item is a real provider round trip: the owner must save the WhatsApp gateway key, EmailJS credentials and Cloudinary API key/secret in **Setup**, then send a real OTP, a test email and a signed upload. Mobile apps remain out of scope until that gate passes.
+Phase 1–3 are live and verified. Phase 4 APIs and all Phase 5 admin screens are deployed and browser-verified. The remaining Phase 4 acceptance items are real provider round trips: fix the EmailJS public key/service ID, save the WhatsApp gateway key, and save the Cloudinary API key/secret in **Setup**, then send a real OTP, a test email and a signed upload. Mobile apps remain out of scope until that gate passes.
 
 ## Verification log — 12 Dec 2026
 
@@ -123,6 +123,13 @@ Browser run (Playwright 1.66 full Chromium, real admin custom-token session) aga
 - Vercel's 12-function limit forced consolidation: the legacy `api/reset.ts` route was removed (destructive reset is not a product feature) and `api/bootstrap.ts` is now a `vercel.json` rewrite to `/api/provision`.
 - Real API functions live: `health`, `provision`, `notify`, `review`, `status`, `otp/send`, `otp/verify`, `upload/sign`, `admin/secrets`, `admin/doc-url`, `admin/professional-status`, `admin/patient-status`.
 
+### Authenticated provider check — 13 Dec 2026
+
+- Minted a real admin ID token with the service account and called production with it.
+- `GET /api/otp/send` → **503** `OTP_NOT_CONFIGURED` `"Add the WhatsApp gateway API key in Setup before checking the gateway."` — the new gateway-status route is deployed, authenticated and correctly refuses to fake a gateway check without the key.
+- `GET /api/admin/secrets` → **200**; WhatsApp base URL/paths are the live gateway; `whatsappApiKey` is `configured:false`; Cloudinary key/secret are `configured:false` (only the unsigned preset is configured).
+- EmailJS settings are now saved (`serviceId` starts with `servic_…`, template and public key present, private key `••••t91I`), but a real `POST /api/notify` test email returned **502** `EMAIL_SEND_FAILED` with provider status **400**: `"The Public Key is invalid."` So EmailJS is **not** working yet. The service ID also looks malformed (`servic_` instead of the usual `service_`); both values need rechecking in the EmailJS dashboard.
+
 ### Phase 4 provider configuration
 
 Admin-managed secrets are stored as AES-256-GCM ciphertext in server-only Firestore `secrets/*` documents. Non-secret integration settings live in `settings/integrations`. Every getter falls back to `WHATSAPP_API_KEY`, `EMAILJS_PRIVATE_KEY`, `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`. The browser only receives `configured`, `source`, a masked hint and `updatedAt`.
@@ -144,8 +151,8 @@ Admin-managed secrets are stored as AES-256-GCM ciphertext in server-only Firest
 
 Still NOT VERIFIED in Phase 4:
 
-- A real WhatsApp OTP send/verify round trip (gateway API key not supplied).
-- A real EmailJS delivery (service/template/public key and private key not supplied).
+- A real WhatsApp OTP send/verify round trip (gateway API key not supplied; authenticated gateway status returns `OTP_NOT_CONFIGURED`).
+- A real EmailJS delivery (saved public key rejected by EmailJS with `The Public Key is invalid`; service ID appears malformed).
 - A real signed Cloudinary upload (API key/secret not supplied).
 - Emulator allow/deny rules tests and the full approve/reject/reset smoke flow.
 - Mobile apps and APKs (explicitly out of scope until the admin panel and backend are complete).
