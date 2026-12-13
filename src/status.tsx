@@ -79,7 +79,7 @@ export async function runPhaseCheck(which: PhaseName): Promise<PhaseResult> {
     }
     if (!firestoreReady || !auth.currentUser) throw new Error('Firestore client is not configured or the admin session is not authenticated.');
     await getDoc(doc(firestore, 'settings/app'));
-    const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firestore client is configured and the signed-in admin can read settings/app.', detail: 'Collection contracts and composite indexes are provisioned by Phase 3 setup; migration of legacy RTDB records remains a separate controlled step.', at: Date.now()};
+    const result = {phase: which, state: 'PASS' as PhaseState, message: 'Firestore client is configured and the signed-in admin can read settings/app.', detail: 'Collection contracts and composite indexes are provisioned by Phase 3 setup. Admin screens read and write Firestore; RTDB keeps only the settings and live-activity mirrors.', at: Date.now()};
     phases[which] = result; reportStatus('success', 'Phase 2 Firestore connectivity passed', result.message); notify(); return result;
   } catch (e) {
     const result = {phase: which, state: 'ERROR' as PhaseState, message: (e as Error).message || 'Health check failed.', at: Date.now()};

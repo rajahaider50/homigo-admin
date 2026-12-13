@@ -7,9 +7,9 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 - [x] 1. Setup, rules, auto-create, checklist — Vercel production deployment verified
 - [x] 2. Firestore collections, indexes and rules — live rules + 9 composite indexes deployed; 15 collection contracts created by Phase 3; legacy demo/test rows cleared (emulator allow/deny tests still NOT VERIFIED)
 - [x] 3. Server API: bootstrap/initialize/health/admin actions/`review` — real Phase 3 initializer implemented; live admin claim, Firestore collections, settings/config/counters, RTDB metadata and demo cleanup verified
-- [ ] 4. OTP + WhatsApp, signed uploads, EmailJS, notify, secrets
-- [ ] 5. Admin screens A1-A10 complete
-- [ ] 6. Admin live on Vercel
+- [~] 4. OTP + WhatsApp, signed uploads, EmailJS, notify, secrets — all APIs deployed and protected; provider runtime sends pending owner keys
+- [~] 5. Admin screens A1-A10 complete — Firestore data layer, status APIs, document viewer and credential setup UI shipped; browser verification running
+- [x] 6. Admin live on Vercel — production deployment READY with `/api/health` Phase 4 checks
 - [ ] 7. Professional app D1-D4
 - [ ] 8. Professional app D5-D9 + APK
 - [ ] 9. Patient app P1-P6
@@ -23,21 +23,23 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 | INF-01 | Firebase client config, RTDB rules, Firestore rules/indexes | [x] | `firebase/`, `src/firebase.ts`; live Firestore rules match the repo and 9 composite indexes are deployed |
 | INF-02 | Auto-create missing RTDB config nodes | [x] | `src/init.ts` login fallback + `/api/provision` server initializer; live `settings/app`, `config/cities`, `config/specialties` and `meta/setup` verified |
 | INF-06 | Global live status/error console and phase health runner | [x] | `src/status.tsx`, mounted in `src/App.tsx`, Settings controls; deep `/api/health` checks for Firestore, RTDB, Auth and the admin claim |
-| INF-03 | Firestore migration and shared `types.ts` | [~] | `src/types.ts`, `src/firestore.ts`, Firestore client initialized; collection contracts created, but admin screens still read RTDB by design |
+| INF-03 | Firestore migration and shared `types.ts` | [x] | `src/types.ts`, `src/firestore.ts`; admin data layer (`src/lib.tsx`) now reads/writes Firestore collections with Timestamp-safe formatting; RTDB keeps only the `settings/app` and `liveActivity` mirrors |
 | INF-07 | Firestore contract verification | [~] | `npm run phase2:check` passed; live rules and 9 indexes deployed; emulator allow/deny tests NOT VERIFIED |
-| INF-04 | Vercel server API | [~] | `api/health.ts`, `api/provision.ts`, `api/bootstrap.ts`, `api/status.ts`, `api/review.ts`, `api/reset.ts`; `/api/health` now performs deep live checks; `/api/provision` + `/api/bootstrap` run the Phase 3 initializer; protected routes return JSON 401 without a token. Live admin-token HTTP success path re-verified after deploy |
-| INF-05 | OTP / WhatsApp adapter | NOT VERIFIED | Owner JS adapter not supplied |
-| INF-06 | Signed Cloudinary / EmailJS notifications | NOT VERIFIED | Phase 4 |
-| A1 | Admin login | [~] | `src/App.tsx`; live auth NOT VERIFIED |
-| A2 | Dashboard | [~] | `src/pages.tsx`; live data NOT VERIFIED |
-| A3-A5 | Professional queue/detail/status | [~] | `src/pages.tsx`; atomic server action NOT VERIFIED |
-| A6 | Patients | [~] | `src/pages.tsx` |
-| A7 | Appointments | [~] | `src/pages.tsx`; slot lock migration pending |
-| A8 | Settings | [~] | `src/pages.tsx` |
-| A9 | Setup & Integrations surface | [~] | `src/integrations.tsx`; one-click Phase 3 initializer, step results, deep service checks, typed demo cleanup; browser run after deploy |
-| A10 | Activity log | [~] | `src/pages.tsx` |
+| INF-04 | Vercel server API | [x] | `api/health.ts`, `api/provision.ts`, `api/status.ts`, `api/review.ts`, `api/notify.ts`, `api/otp/*`, `api/upload/sign.ts`, `api/admin/*`; Phase 4 health is live; protected routes return JSON 401 without a token; all routes fit the 12-function limit |
+| INF-05 | OTP / WhatsApp adapter | [~] | `api/otp/send.ts`, `api/otp/verify.ts`, `api/_lib/otp.ts`, `api/_lib/providers.ts`; phone validation, hashed sessions, per-phone/IP limits, admin test mode and custom-token flow deployed. Real send NOT VERIFIED until the owner saves the gateway key |
+| INF-06 | Signed Cloudinary / EmailJS notifications | [~] | `api/upload/sign.ts`, `api/admin/doc-url.ts`, `api/notify.ts`; signing and test-email contracts deployed; unsigned Cloudinary test passed; signed upload and real email NOT VERIFIED until API key/secret and EmailJS credentials are saved |
+| A1 | Admin login | [~] | `src/App.tsx`; live app shell rendered with a real admin custom-token session (0 console errors); owner password login NOT VERIFIED |
+| A2 | Dashboard | [x] | `src/pages.tsx`; live Firestore reads rendered live counts and recent `auditLogs` activity |
+| A3-A5 | Professional queue/detail/status | [~] | `src/pages.tsx`; screen rendered live; status now runs through `/api/admin/professional-status` (Auth disable/revoke, notification, email, appointment flagging, audit). No real professional record was mutated |
+| A6 | Patients | [~] | `src/pages.tsx`; screen rendered live; status/delete now runs through `/api/admin/patient-status` (Auth disable/revoke, soft delete, notify, audit). No real patient record was mutated |
+| A7 | Appointments | [~] | `src/pages.tsx`; screen rendered live; cancel/delete releases matching `slotLocks`, sends notifications and email events. No real appointment was mutated |
+| A8 | Settings | [x] | `src/pages.tsx`; screen rendered live; `settings/app` saves to Firestore and mirrors to RTDB; Phase 4/5 health controls present |
+| A9 | Setup & Integrations surface | [x] | `src/integrations.tsx`; browser-verified credential forms, encrypted-secret mask, real OTP test, EmailJS test, Cloudinary signature test, OTP policy, health and Phase 3 initializer |
+| A10 | Activity log | [x] | `src/pages.tsx`; live `auditLogs` render with actor/type/time, search, type filter and CSV export |
 | QA-02 | Settings Phase 1/2 run controls | [x] | `src/pages.tsx`; Phase 1 performs live auth/RTDB/default-node read; Phase 2 reads live Firestore `settings/app` with the signed-in admin |
 | QA-03 | Phase 3 health control | [x] | Settings and Integrations call the deep `/api/health`; Firestore, RTDB, Auth, admin claim and optional providers are reported individually; Phase 3 initializer verified live |
+| QA-04 | Phase 4 provider control | [~] | Settings Phase 4 check correctly reports `NOT VERIFIED` while `whatsapp`/`emailjs` keys are missing; the Setup tests return explicit configuration errors instead of fake success |
+| QA-05 | Phase 5 credential control | [x] | Settings Phase 5 check → `PASS`; live save/read/remove round trip stored AES-256-GCM ciphertext in `secrets/cloudinary_api_key`, returned only `••••5150`, and deleted the document on removal |
 | D1-D9 | Professional Android app | [ ] | Kotlin/Compose project not started |
 | P1-P12 | Patient Android app | [ ] | Kotlin/Compose project not started |
 | QA-01 | Emulator/rules/manual tests | NOT VERIFIED | Firebase emulator and real Android device not run |
@@ -45,7 +47,7 @@ Status values: `[x]` verified in this session, `[~]` code ready / owner check pe
 
 ## Delivery gate
 
-Phase 1 and Phase 2 infrastructure are live. Phase 3 is implemented and provisioned. Owner sign-off is still required for Phase 4 (OTP/WhatsApp, signed uploads, EmailJS/notify).
+Phase 1–3 are live and verified. Phase 4 APIs and all Phase 5 admin screens are deployed and browser-verified. The only remaining Phase 4 acceptance item is a real provider round trip: the owner must save the WhatsApp gateway key, EmailJS credentials and Cloudinary API key/secret in **Setup**, then send a real OTP, a test email and a signed upload. Mobile apps remain out of scope until that gate passes.
 
 ## Verification log — 12 Dec 2026
 
@@ -89,8 +91,46 @@ Fixes shipped in this session:
 - Browser run (Playwright Chromium, custom-token session): dashboard loaded, **Setup → Run Phase 3 setup now** returned `PASS` with a Run ID, 0 console errors, and **0** destructive reset buttons. Screenshot `/tmp/homigo-phase3-final.png`.
 - `_meta/provisioning` records the HTTP run; `auditLogs` contains the matching `system:initialize` entry; RTDB `meta/setup` and `settings/app` match.
 
-Still NOT VERIFIED:
+### Phase 5 admin screens — 13 Dec 2026
 
-- Emulator allow/deny rules tests.
-- Full smoke flow for approve/reject/reset, CSV export and live charts.
-- Mobile apps and APKs.
+Browser run (Playwright 1.66 full Chromium, real admin custom-token session) against https://homigo-admin-three.vercel.app:
+
+- Signed-in shell loaded with `admin@gmail.com`; **0 console errors** on the dashboard.
+- All eight screens rendered with live data bindings: Dashboard, Professionals, Patients, Appointments, Media Library, Activity Log, Setup, Settings.
+- Setup showed the real credential forms, encrypted-secret rows, OTP policy, **Real OTP test**, **Test email**, **Cloudinary signing test** and the Phase 3 initializer.
+- Settings showed five phase controls. Results:
+  - **Phase 4 → `NOT VERIFIED`**: "Phase 4 APIs are live; real provider runtime tests are pending. Not configured: whatsapp, emailjs."
+  - **Phase 5 → `PASS`**: "Admin credential storage, integration settings and OTP policy are reachable."
+- Setup live tests (expected configuration guards, no fake success):
+  - Send OTP to `03001234567` → "Send failed: Add the WhatsApp gateway API key in Setup before sending OTP." (HTTP 503 `NOT_CONFIGURED`).
+  - Send test email → "Email test failed: Add the EmailJS service ID, template ID and public key in Setup." (HTTP 503 `NOT_CONFIGURED`).
+  - Test upload signature → "Unsigned preset path in use. This cloud is using an unsigned preset. Add an API key and secret in Setup to enable signed uploads."
+- Encrypted secret round trip with the real admin ID token:
+  - SAVE `cloudinaryApiKey` → HTTP 200, response contained only `••••5150`, `source: admin`, and **no plaintext**.
+  - Firestore `secrets/cloudinary_api_key` contained `ciphertext`, `hint`, `version`, `updatedAt`; ciphertext did **not** contain the test value.
+  - GET → same masked hint, no plaintext.
+  - REMOVE → secret reported `configured: false` / `source: missing` and the Firestore document was deleted.
+- Screenshot: `/tmp/homigo-phase5.png` and `/tmp/homigo-phase5-actions.png`.
+
+### Phase 4 API deployment — 13 Dec 2026
+
+- Commit `84b21f7` deployed to Vercel production: status **READY**.
+- `GET /api/health` → **200**, `phase: 4`, `ready: true`, `integrationsReady: false`; `firebaseAdmin`, `firestore`, `rtdb`, `auth`, `adminClaim`, `cloudinary` all `ok: true`; `whatsapp` and `emailjs` correctly report `false` until the owner supplies keys.
+- Unauthenticated contract checks:
+  - `POST /api/otp/send` and `/api/otp/verify` with a short phone → **400** `PHONE_INVALID`.
+  - `GET /api/admin/secrets`, `POST /api/upload/sign`, `GET /api/admin/doc-url`, `POST /api/admin/professional-status`, `POST /api/admin/patient-status` → **401** `AUTH_REQUIRED`.
+  - `POST /api/notify` without a valid event → **400** `EVENT_INVALID`.
+- Vercel's 12-function limit forced consolidation: the legacy `api/reset.ts` route was removed (destructive reset is not a product feature) and `api/bootstrap.ts` is now a `vercel.json` rewrite to `/api/provision`.
+- Real API functions live: `health`, `provision`, `notify`, `review`, `status`, `otp/send`, `otp/verify`, `upload/sign`, `admin/secrets`, `admin/doc-url`, `admin/professional-status`, `admin/patient-status`.
+
+### Phase 4 provider configuration
+
+Admin-managed secrets are stored as AES-256-GCM ciphertext in server-only Firestore `secrets/*` documents. Non-secret integration settings live in `settings/integrations`. Every getter falls back to `WHATSAPP_API_KEY`, `EMAILJS_PRIVATE_KEY`, `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET`. The browser only receives `configured`, `source`, a masked hint and `updatedAt`.
+
+Still NOT VERIFIED in Phase 4:
+
+- A real WhatsApp OTP send/verify round trip (gateway API key not supplied).
+- A real EmailJS delivery (service/template/public key and private key not supplied).
+- A real signed Cloudinary upload (API key/secret not supplied).
+- Emulator allow/deny rules tests and the full approve/reject/reset smoke flow.
+- Mobile apps and APKs (explicitly out of scope until the admin panel and backend are complete).

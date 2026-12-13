@@ -23,6 +23,16 @@ FIREBASE_PRIVATE_KEY
 FIREBASE_DATABASE_URL
 ADMIN_EMAIL
 ADMIN_API_SECRET
+SECRETS_ENCRYPTION_KEY   # optional, recommended; encrypts admin-saved provider keys
+```
+
+Optional server-side provider fallbacks (not needed if the owner saves them in **Setup**):
+
+```
+WHATSAPP_API_KEY
+EMAILJS_PRIVATE_KEY
+CLOUDINARY_API_KEY
+CLOUDINARY_API_SECRET
 ```
 
 Public Vercel variables:
@@ -104,6 +114,52 @@ npm run build
 ## 6. Production rules
 
 - `settings/app` is the source of app content: emergency number, disclaimer EN/UR, notification toggles and maintenance message. Admin Settings writes both the flat `disclaimerEn` / `disclaimerUr` fields and the contract `disclaimer {en, ur}` object.
-- Firestore is the long-term app database; the admin screens still read the legacy RTDB paths until the controlled Phase 2 data migration is completed.
+- Firestore is the primary app and admin database. The Realtime Database keeps a best-effort mirror for `settings/app`, `liveActivity` and the initializer metadata; admin screens read Firestore.
 - Never expose service-account credentials to the browser. Provisioning and protected actions run only through Vercel with the Firebase Admin SDK.
-- Optional providers (EmailJS, WhatsApp OTP, signed Cloudinary uploads) stay `configured: false` until their server secrets are added. They are not required for Phase 3.
+- Provider keys saved from **Setup** are encrypted with AES-256-GCM into server-only `secrets/*` documents. The browser receives only a masked hint (`••••1234`) and the source (`admin` or `env`).
+- Optional providers stay `configured: false` until their credentials are supplied. The API returns a clear `NOT_CONFIGURED` error instead of pretending a message was sent.
+
+## 7. Configure real providers from the admin panel
+
+Open **Setup** and save the credentials there. Empty secret fields keep the currently saved value; the Remove button deletes the encrypted secret.
+
+### WhatsApp OTP gateway
+
+1. Enter the gateway **Base URL** (default `https://whatsapp-otp.bot-keep.xyz`), auth header (default `x-api-key`), send path and verify path.
+2. Save the **WhatsApp gateway API key**.
+3. Use **Real OTP test**: enter any Pakistani mobile number, click **Send OTP**, enter the code received on WhatsApp and click **Verify OTP**.
+
+Admin test mode never creates a Firebase user. The public app flow (`POST /api/otp/send` with `role: patient|professional`) creates or finds the Auth user and returns a Firebase custom token only after a successful verification. OTP codes are never stored in plaintext, logged or returned in an API response.
+
+### EmailJS
+
+1. Enter the EmailJS **Service ID**, **Template ID**, **Public key** and **Daily email cap**.
+2. Save the **EmailJS private key** (required when non-browser API access is enabled in the EmailJS dashboard).
+3. Template variables sent by the API: `to_email`, `to_name`, `subject`, `message`, `reply_to`.
+4. Click **Send test email** and confirm delivery.
+
+### Cloudinary signed uploads
+
+1. Enter the **Cloud name**; save the **API key** and **API secret**.
+2. Click **Test upload signature**. The API returns real signed parameters without uploading a file.
+3. Media uploads use `POST /api/upload/sign`; staff documents are uploaded as authenticated assets and opened through a short-lived `GET /api/admin/doc-url` URL.
+
+### OTP policy
+
+Lifetime, resend cooldown, per-number/per-IP hourly caps, wrong-attempt limit and lock duration are all editable in **Setup**. Server-side rate limits are enforced in Firestore transactions (`otpSessions`, `rateLimits`).
+
+## 8. Phase 4 API contract
+
+| Route | Method | Auth | Purpose |
+|---|---|---|---|
+| `/api/otp/send` | POST | public (rate-limited) or admin for `test:true` | Send a real WhatsApp OTP |
+| `/api/otp/verify` | POST | public (rate-limited) or admin for `test:true` | Verify OTP; public flow returns a Firebase custom token |
+| `/api/upload/sign` | POST | Firebase ID token | Issue signed Cloudinary upload parameters |
+| `/api/upload/sign` | DELETE | Firebase ID token | Delete an uploaded asset |
+| `/api/notify` | POST | Firebase ID token | Test email and booking/professional email events |
+| `/api/admin/secrets` | GET/POST | admin claim | Read masked config; save/remove encrypted secrets |
+| `/api/admin/doc-url` | GET | admin claim | Short-lived signed URL for a private document |
+| `/api/admin/professional-status` | POST | admin claim | Approve/reject/suspend/delete a professional |
+| `/api/admin/patient-status` | POST | admin claim | Activate/suspend/delete a patient |
+
+Without a Firebase ID token the protected routes return JSON `401`; invalid input returns a typed `400` (`PHONE_INVALID`, `OTP_INVALID`, `NOT_CONFIGURED`, etc.).
