@@ -59,9 +59,26 @@ export async function runPhaseCheck(which: PhaseName): Promise<PhaseResult> {
       if (failed.length) throw new Error(`Core backend is not ready: ${failed.join(', ')}.`);
       const providers = ['whatsapp', 'emailjs', 'cloudinary'];
       const missing = providers.filter(k => !data.checks?.[k]?.ok);
+      const gatewayChecks: string[] = [];
+      if (data.checks?.whatsapp?.ok) {
+        try {
+          const gatewayResponse = await fetch('/api/otp/send', {headers: {Authorization: `Bearer ${token}`}});
+          const gatewayData = await gatewayResponse.json();
+          if (!gatewayResponse.ok) throw new Error(gatewayData.error || 'Gateway status check failed.');
+          const gateway = gatewayData.gateway || {};
+          const bots: Array<{ready?: boolean}> = Array.isArray(gateway.bots) ? gateway.bots : [];
+          const online = bots.filter(b => b.ready).length;
+          gatewayChecks.push(`Gateway ${gateway.name || 'WhatsApp OTP'}${gateway.version ? ` v${gateway.version}` : ''}: ${gateway.ready ? 'ready' : 'no ready sender'}, ${online}/${bots.length} bots online.`);
+          if (!gateway.ready) missing.push('whatsapp gateway sender');
+        } catch (e) {
+          gatewayChecks.push(`Gateway check failed: ${(e as Error).message}`);
+          missing.push('whatsapp gateway');
+        }
+      }
+      const gatewayDetail = gatewayChecks.length ? ` ${gatewayChecks.join(' ')}` : '';
       const result = missing.length
-        ? {phase: which, state: 'NOT VERIFIED' as PhaseState, message: 'Phase 4 APIs are live; real provider runtime tests are pending.', detail: `Not configured: ${missing.join(', ')}. Add the provider credentials in Setup, then run the live OTP, test email and signed upload tests.`, at: Date.now()}
-        : {phase: which, state: 'PASS' as PhaseState, message: 'Phase 4 APIs and all provider credentials are configured.', detail: 'Run the live WhatsApp OTP, EmailJS test email and Cloudinary signed upload tests in Setup for end-to-end evidence.', at: Date.now()};
+        ? {phase: which, state: 'NOT VERIFIED' as PhaseState, message: 'Phase 4 APIs are live; real provider runtime tests are pending.', detail: `Not configured: ${missing.join(', ')}. Add the provider credentials in Setup, then run the live OTP, test email and signed upload tests.${gatewayDetail}`, at: Date.now()}
+        : {phase: which, state: 'PASS' as PhaseState, message: 'Phase 4 APIs and all provider credentials are configured.', detail: `Run the live WhatsApp OTP, EmailJS test email and Cloudinary signed upload tests in Setup for end-to-end evidence.${gatewayDetail}`, at: Date.now()};
       phases[which] = result;
       result.state === 'PASS' ? reportStatus('success', 'Phase 4 provider configuration passed', result.detail) : reportStatus('info', 'Phase 4 provider verification pending', result.detail);
       notify(); return result;
