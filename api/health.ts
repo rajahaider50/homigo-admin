@@ -1,4 +1,5 @@
 import {adminConfigured, json, method, services} from './_lib/admin.js';
+import {getIntegrationStatuses} from './_lib/settings.js';
 
 type Check = {ok: boolean; detail: string};
 
@@ -22,7 +23,7 @@ export default async function handler(req: any, res: any) {
   const base = {
     ok: true,
     service: 'homigo-admin-api',
-    phase: 3,
+    phase: 4,
     time: new Date().toISOString(),
     firebaseAdminConfigured: adminConfigured(),
     environment: process.env.VERCEL_ENV || 'local',
@@ -79,11 +80,21 @@ export default async function handler(req: any, res: any) {
 
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME || '';
   const preset = process.env.CLOUDINARY_UPLOAD_PRESET || process.env.VITE_CLOUDINARY_UPLOAD_PRESET || '';
-  checks.cloudinary = {ok: Boolean(cloudName), detail: cloudName ? `Cloudinary cloud ${cloudName} configured${preset ? ' with an upload preset' : ' without a server preset'}.` : 'Cloudinary cloud name is missing.'};
-  checks.emailjs = {ok: Boolean(process.env.EMAILJS_SERVICE_ID && process.env.EMAILJS_TEMPLATE_ID && process.env.EMAILJS_PUBLIC_KEY), detail: 'Optional notification provider; not required for Phase 3 setup.'};
-  checks.whatsapp = {ok: Boolean(process.env.WHATSAPP_BASE_URL && process.env.WHATSAPP_TOKEN), detail: 'Optional OTP provider; not required for Phase 3 setup.'};
+
+  try {
+    const integrations = await getIntegrationStatuses();
+    checks.whatsapp = integrations.whatsapp;
+    checks.emailjs = integrations.emailjs;
+    checks.cloudinary = integrations.cloudinary;
+  } catch (e) {
+    const detail = message(e);
+    checks.whatsapp = {ok: false, detail};
+    checks.emailjs = {ok: false, detail};
+    checks.cloudinary = {ok: Boolean(cloudName), detail: cloudName ? `Cloudinary cloud ${cloudName} configured; admin integration settings could not be read.` : detail};
+  }
 
   const required = ['firebaseAdmin', 'firestore', 'rtdb', 'auth', 'adminClaim'];
   const ready = required.every(key => checks[key]?.ok);
-  json(res, 200, {...base, ready, collections: firestoreCollections, checks, latencyMs: Date.now() - started});
+  const integrationsReady = ['whatsapp', 'emailjs', 'cloudinary'].every(key => checks[key]?.ok);
+  json(res, 200, {...base, ready, integrationsReady, collections: firestoreCollections, checks, latencyMs: Date.now() - started});
 }

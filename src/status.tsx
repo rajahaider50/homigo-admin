@@ -8,7 +8,7 @@ import {ensureDatabase} from './init';
 type Level = 'info' | 'success' | 'error';
 export type PhaseState = 'IDLE' | 'ACTIVE' | 'PASS' | 'ERROR' | 'NOT VERIFIED';
 export type StatusItem = {id: string; level: Level; message: string; detail?: string; at: number};
-export type PhaseName = 'Phase 1' | 'Phase 2' | 'Phase 3';
+export type PhaseName = 'Phase 1' | 'Phase 2' | 'Phase 3' | 'Phase 4' | 'Phase 5';
 export type PhaseResult = {phase: PhaseName; state: PhaseState; message: string; detail?: string; at: number};
 
 type Listener = () => void;
@@ -17,6 +17,8 @@ const phases: Record<string, PhaseResult> = {
   'Phase 1': {phase: 'Phase 1', state: 'IDLE', message: 'Not run in this session', at: 0},
   'Phase 2': {phase: 'Phase 2', state: 'NOT VERIFIED', message: 'Waiting for the Phase 1 deploy/test gate', detail: 'Firestore migration and rule tests must not be marked complete until the owner explicitly starts Phase 2.', at: 0},
   'Phase 3': {phase: 'Phase 3', state: 'IDLE', message: 'Not run in this session', at: 0},
+  'Phase 4': {phase: 'Phase 4', state: 'IDLE', message: 'Not run in this session', at: 0},
+  'Phase 5': {phase: 'Phase 5', state: 'IDLE', message: 'Not run in this session', at: 0},
 };
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach(fn => fn());
@@ -47,6 +49,33 @@ export async function runPhaseCheck(which: PhaseName): Promise<PhaseResult> {
       if (failed.length) throw new Error(`Phase 3 setup is not complete: ${failed.map(k => data.checks?.[k]?.detail || k).join(' ')}`);
       const result = {phase: which, state: 'PASS' as PhaseState, message: 'Vercel API, Firestore, Realtime Database and the admin claim are all verified.', detail: `${data.collections?.length || 0} collection contracts registered. Run Phase 3 setup from Setup & Integrations if you add a new service.`, at: Date.now()};
       phases[which] = result; reportStatus('success', 'Phase 3 system check passed', result.detail); notify(); return result;
+    }
+    if (which === 'Phase 4') {
+      const token = await auth.currentUser?.getIdToken(); if (!token) throw new Error('The admin session is not authenticated.');
+      const response = await fetch('/api/health'); const data = await response.json();
+      if (!response.ok || !data.ok || !data.firebaseAdminConfigured) throw new Error(data.error || 'Phase 4 API health failed.');
+      const required = ['firestore', 'rtdb', 'auth', 'adminClaim'];
+      const failed = required.filter(k => !data.checks?.[k]?.ok);
+      if (failed.length) throw new Error(`Core backend is not ready: ${failed.join(', ')}.`);
+      const providers = ['whatsapp', 'emailjs', 'cloudinary'];
+      const missing = providers.filter(k => !data.checks?.[k]?.ok);
+      const result = missing.length
+        ? {phase: which, state: 'NOT VERIFIED' as PhaseState, message: 'Phase 4 APIs are live; real provider runtime tests are pending.', detail: `Not configured: ${missing.join(', ')}. Add the provider credentials in Setup, then run the live OTP, test email and signed upload tests.`, at: Date.now()}
+        : {phase: which, state: 'PASS' as PhaseState, message: 'Phase 4 APIs and all provider credentials are configured.', detail: 'Run the live WhatsApp OTP, EmailJS test email and Cloudinary signed upload tests in Setup for end-to-end evidence.', at: Date.now()};
+      phases[which] = result;
+      result.state === 'PASS' ? reportStatus('success', 'Phase 4 provider configuration passed', result.detail) : reportStatus('info', 'Phase 4 provider verification pending', result.detail);
+      notify(); return result;
+    }
+    if (which === 'Phase 5') {
+      const token = await auth.currentUser?.getIdToken(); if (!token) throw new Error('The admin session is not authenticated.');
+      const response = await fetch('/api/admin/secrets', {headers: {Authorization: `Bearer ${token}`}});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'The admin credential API is not reachable.');
+      const s = data.settings || {};
+      if (!s.whatsapp || !s.emailjs || !s.cloudinary || !s.otp) throw new Error('The integration settings contract is incomplete.');
+      const saved = Object.entries(data.secrets || {}).filter(([, v]: any) => v?.configured).map(([k]) => k);
+      const result = {phase: which, state: 'PASS' as PhaseState, message: 'Admin credential storage, integration settings and OTP policy are reachable.', detail: `${saved.length ? `Saved secrets: ${saved.join(', ')}.` : 'No provider secrets saved yet.'} Secrets are encrypted server-side and never returned to the browser.`, at: Date.now()};
+      phases[which] = result; reportStatus('success', 'Phase 5 admin API check passed', result.detail); notify(); return result;
     }
     if (!firestoreReady || !auth.currentUser) throw new Error('Firestore client is not configured or the admin session is not authenticated.');
     await getDoc(doc(firestore, 'settings/app'));

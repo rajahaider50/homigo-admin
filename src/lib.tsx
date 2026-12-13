@@ -1,47 +1,165 @@
 import {useEffect, useMemo, useState, ReactNode} from 'react';
-import {onValue, ref, push, set, update, remove} from 'firebase/database';
+import {collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc} from 'firebase/firestore';
+import {ref as rref, push, set as rset} from 'firebase/database';
 import {X, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Upload, Inbox} from 'lucide-react';
-import {auth, db, CLOUD} from './firebase';
+import {auth, db, firestore, CLOUD} from './firebase';
 
 export type Row = {id: string; [k: string]: unknown};
+
+const millis = (v: unknown): number | null => {
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && v.trim()) { const n = Number(v); return Number.isFinite(n) ? n : null; }
+  const o = v as any;
+  if (typeof o?.toMillis === 'function') return o.toMillis();
+  if (typeof o?.seconds === 'number') return o.seconds * 1000;
+  return null;
+};
+
 export const str = (v: unknown) => (v == null ? '' : String(v));
-export const num = (v: unknown) => (typeof v === 'number' ? v : Number(v) || 0);
-export const fmt = (t: unknown) => (t ? new Date(num(t)).toLocaleString('en-GB', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'N/A');
-export const fmtD = (t: unknown) => (t ? new Date(num(t)).toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'}) : 'N/A');
+export const num = (v: unknown) => millis(v) ?? 0;
+export const fmt = (t: unknown) => { const m = millis(t); return m ? new Date(m).toLocaleString('en-GB', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'}) : 'N/A'; };
+export const fmtD = (t: unknown) => { const m = millis(t); return m ? new Date(m).toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: 'numeric'}) : 'N/A'; };
+
+const isSchema = (id: string, data: Record<string, unknown>) => id === '_schema' || data._schema === true;
 
 export function useList(path: string) {
   const [items, setItems] = useState<Row[] | null>(null); const [error, setError] = useState('');
-  useEffect(() => onValue(ref(db, path), s => {
-    const v = (s.val() || {}) as Record<string, object>;
-    setItems(Object.entries(v).map(([id, x]) => ({id, ...x}) as Row)); setError('');
-  }, e => { setItems([]); setError(e.message); }), [path]);
+  useEffect(() => {
+    const unsub = onSnapshot(collection(firestore, path), snapshot => {
+      const rows = snapshot.docs
+        .filter(d => !isSchema(d.id, d.data() as Record<string, unknown>))
+        .map(d => ({id: d.id, ...d.data()}) as Row);
+      setItems(rows); setError('');
+    }, e => { setItems([]); setError(e.message); });
+    return unsub;
+  }, [path]);
   return {items, error};
 }
+
 export function useObject(path: string) {
   const [data, setData] = useState<Record<string, unknown> | null>(null);
-  useEffect(() => onValue(ref(db, path), s => setData((s.val() || {}) as Record<string, unknown>), () => setData({})), [path]);
+  useEffect(() => {
+    const parts = path.split('/').filter(Boolean);
+    const reference = parts.length > 1 ? doc(firestore, parts[0], ...parts.slice(1)) : doc(firestore, path, 'main');
+    return onSnapshot(reference, s => setData(s.exists() ? (s.data() as Record<string, unknown>) : {}), () => setData({}));
+  }, [path]);
   return data;
 }
-export async function log(text: string, type: string) { await set(push(ref(db, 'activity')), {text, type, at: Date.now(), by: auth.currentUser?.email || ''}); }
-export const create = async (path: string, d: object) => { const r = push(ref(db, path)); await set(r, {...d, createdAt: Date.now()}); return r.key as string; };
-export const patch = (path: string, id: string, d: object) => update(ref(db, `${path}/${id}`), {...d, updatedAt: Date.now()});
-export const del = (path: string, id: string) => remove(ref(db, `${path}/${id}`));
-export const put = (path: string, d: object) => update(ref(db, path), d);
-export const notify = (toUid: string, title: string, body: string, type: string) => create('notifications', {toUid, title, body, type, read: false});
+
+export async function apiFetch(path: string, method = 'GET', body?: unknown) {
+  const token = await auth.currentUser?.getIdToken();
+  const r = await fetch(path, {
+    method,
+    headers: {'Content-Type': 'application/json', ...(token ? {Authorization: `Bearer ${token}`} : {})},
+    ...(body ? {body: JSON.stringify(body)} : {}),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 207) {
+    const err = new Error(String((data as any)?.error || 'API request failed.')) as Error & {code?: string; status?: number; details?: unknown};
+    err.code = (data as any)?.code; err.status = r.status; err.details = data;
+    throw err;
+  }
+  return data;
+}
+
+export async function log(text: string, type: string) {
+  const user = auth.currentUser;
+  try {
+    await addDoc(collection(firestore, 'auditLogs'), {
+      actorUid: user?.uid || 'admin',
+      actorEmail: user?.email || '',
+      actorRole: 'ADMIN',
+      action: type,
+      type,
+      summary: text,
+      text,
+      by: user?.email || 'admin',
+      at: Date.now(),
+      createdAt: Date.now(),
+      meta: {},
+    });
+  } catch {
+    // Audit writes must not break the admin action itself.
+  }
+  try { await rset(push(rref(db, 'liveActivity')), {text, type, at: Date.now(), by: user?.email || ''}); } catch { /* RTDB mirror is optional */ }
+  try { await rset(push(rref(db, 'activity')), {text, type, at: Date.now(), by: user?.email || ''}); } catch { /* legacy mirror is optional */ }
+}
+
+export const create = async (path: string, d: object) => {
+  const r = await addDoc(collection(firestore, path), {...d, createdAt: Date.now(), updatedAt: Date.now()});
+  return r.id;
+};
+export const patch = (path: string, id: string, d: object) => updateDoc(doc(firestore, path, id), {...d, updatedAt: Date.now()});
+export const del = (path: string, id: string) => deleteDoc(doc(firestore, path, id));
+export const put = async (path: string, d: object) => {
+  const parts = path.split('/').filter(Boolean);
+  const reference = parts.length > 1 ? doc(firestore, parts[0], ...parts.slice(1)) : doc(firestore, path, 'main');
+  await setDoc(reference, {...d, updatedAt: Date.now()}, {merge: true});
+  if (path === 'settings/app') {
+    try { await rset(rref(db, 'settings/app'), d); } catch { /* RTDB mirror is best effort */ }
+  }
+};
+
+export const notify = async (toUid: string, title: string, body: string, type: string) => {
+  if (!toUid) return;
+  await addDoc(collection(firestore, 'notifications'), {
+    toUid,
+    title,
+    body,
+    type,
+    read: false,
+    fromUid: auth.currentUser?.uid || '',
+    createdAt: Date.now(),
+    at: Date.now(),
+  });
+};
+
+export async function emailNotify(event: string, refId: string, extra: Record<string, unknown> = {}) {
+  try { return await apiFetch('/api/notify', 'POST', {event, refId, ...extra}); } catch { return null; }
+}
+
 export const bookingId = () => { const d = new Date(); const p = (n: number) => String(n).padStart(2, '0'); return `HC-${p(d.getFullYear() % 100)}${p(d.getMonth() + 1)}${p(d.getDate())}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`; };
 
 export const cld = (url: string, w = 200) => (url.includes('/upload/') ? url.replace('/upload/', `/upload/f_auto,q_auto,c_fill,g_face,w_${w},h_${w}/`) : url);
 export type Uploaded = {url: string; publicId: string; type: string; format: string; bytes: number};
-export function uploadFile(file: File, onPct: (p: number) => void, folder = 'homigo/admin'): Promise<Uploaded> {
-  return new Promise((res, rej) => {
-    if (!CLOUD.name || !CLOUD.preset) return rej(new Error('Cloudinary is not configured (cloud name / upload preset missing).'));
-    const fd = new FormData(); fd.append('file', file); fd.append('upload_preset', CLOUD.preset); fd.append('folder', folder);
-    const x = new XMLHttpRequest(); x.open('POST', `https://api.cloudinary.com/v1_1/${CLOUD.name}/auto/upload`);
-    x.upload.onprogress = e => e.lengthComputable && onPct(Math.round(e.loaded / e.total * 100));
-    x.onload = () => { const r = JSON.parse(x.responseText); x.status === 200 ? res({url: r.secure_url, publicId: r.public_id, type: r.resource_type, format: r.format || '', bytes: r.bytes}) : rej(new Error(r.error?.message || 'Upload failed')); };
-    x.onerror = () => rej(new Error('Network error during upload.')); x.send(fd);
+export type UploadOpts = {purpose?: string; folder?: string; docType?: string};
+
+export function uploadFile(file: File, onPct: (p: number) => void, opts: string | UploadOpts = {}): Promise<Uploaded> {
+  const options: UploadOpts = typeof opts === 'string' ? {folder: opts} : opts;
+  return new Promise(async (res, rej) => {
+    try {
+      onPct(1);
+      const sign = await apiFetch('/api/upload/sign', 'POST', {
+        purpose: options.purpose || (options.folder ? 'admin' : 'admin'),
+        docType: options.docType,
+        contentType: file.type || 'application/octet-stream',
+        size: file.size,
+      });
+      const fd = new FormData(); fd.append('file', file);
+      const params = (sign.upload || {}) as Record<string, string | number>;
+      Object.entries(params).forEach(([k, v]) => v !== undefined && v !== '' && fd.append(k, String(v)));
+      const x = new XMLHttpRequest(); x.open('POST', String(sign.uploadUrl));
+      x.upload.onprogress = e => e.lengthComputable && onPct(Math.max(2, Math.round(e.loaded / e.total * 95)));
+      x.onload = () => {
+        try {
+          const r = JSON.parse(x.responseText);
+          if (x.status >= 200 && x.status < 300) {
+            onPct(100);
+            res({url: r.secure_url || r.url, publicId: r.public_id, type: r.resource_type, format: r.format || '', bytes: r.bytes});
+          } else {
+            rej(new Error(r.error?.message || 'Upload failed.'));
+          }
+        } catch { rej(new Error('Upload response could not be read.')); }
+      };
+      x.onerror = () => rej(new Error('Network error during upload.'));
+      x.send(fd);
+    } catch (e) {
+      rej(e as Error);
+    }
   });
 }
+
 export function exportCsv(name: string, cols: {label: string; get: (r: Row) => unknown}[], rows: Row[]) {
   const q = (v: unknown) => `"${str(v).replace(/"/g, '""')}"`;
   const body = [cols.map(c => q(c.label)).join(','), ...rows.map(r => cols.map(c => q(c.get(r))).join(','))].join('\n');
@@ -50,7 +168,7 @@ export function exportCsv(name: string, cols: {label: string; get: (r: Row) => u
 
 export function Pill({s}: {s: string}) {
   const k = s.toUpperCase();
-  const c = ['APPROVED', 'CONFIRMED', 'ACTIVE'].includes(k) ? 'ok' : k === 'PENDING' ? 'warn' : ['REJECTED', 'CANCELLED', 'DECLINED'].includes(k) ? 'bad' : k === 'COMPLETED' ? 'teal' : 'grey';
+  const c = ['APPROVED', 'CONFIRMED', 'ACTIVE', 'PASS', 'DONE'].includes(k) ? 'ok' : ['PENDING', 'WARN', 'NOT VERIFIED', 'RUNNING', 'ACTIVE-RUN'].includes(k) ? 'warn' : ['REJECTED', 'CANCELLED', 'DECLINED', 'SUSPENDED', 'DELETED', 'ERROR', 'FAILED'].includes(k) ? 'bad' : k === 'COMPLETED' ? 'teal' : 'grey';
   return <span className={`pill ${c}`}><i/>{s || 'N/A'}</span>;
 }
 export function Avatar({name, url, size = 38, fallback}: {name: string; url?: string; size?: number; fallback?: string}) {
@@ -101,17 +219,17 @@ export function DataTable({rows, cols, onRow, loading, emptyText, emptyArt, page
 }
 
 export type Opt = string | {v: string; l: string};
-export type Field = {key: string; label: string; type?: 'text' | 'tel' | 'number' | 'email' | 'date' | 'select' | 'textarea' | 'image'; options?: Opt[] | ((f: Record<string, string>) => Opt[]); req?: boolean; full?: boolean};
+export type Field = {key: string; label: string; type?: 'text' | 'tel' | 'number' | 'email' | 'date' | 'select' | 'textarea' | 'image'; options?: Opt[] | ((f: Record<string, string>) => Opt[]); req?: boolean; full?: boolean; uploadPurpose?: string};
 export function FormModal({title, fields, initial, onSave, onClose}: {title: string; fields: Field[]; initial: Record<string, string>; onSave: (d: Record<string, string>) => Promise<void>; onClose: () => void}) {
   const [f, setF] = useState(initial); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [pct, setPct] = useState<number | null>(null);
   const opts = (fd: Field): {v: string; l: string}[] => ((typeof fd.options === 'function' ? fd.options(f) : fd.options) || []).map(o => (typeof o === 'string' ? {v: o, l: o} : o));
-  async function pick(k: string, file: File) { try { setPct(0); const u = await uploadFile(file, setPct); setF(p => ({...p, [k]: u.url, [`${k}PublicId`]: u.publicId})); } catch (e) { setErr((e as Error).message); } setPct(null); }
+  async function pick(k: string, file: File, purpose?: string) { try { setPct(0); const u = await uploadFile(file, setPct, {purpose: purpose || 'admin'}); setF(p => ({...p, [k]: u.url, [`${k}PublicId`]: u.publicId})); } catch (e) { setErr((e as Error).message); } setPct(null); }
   return <Modal title={title} onClose={onClose} wide><form className="grid2" onSubmit={async e => { e.preventDefault(); setBusy(true); setErr(''); try { await onSave(f); onClose(); } catch (x) { setErr((x as Error).message); setBusy(false); } }}>
     {fields.map(fd => <label key={fd.key} className={fd.full || fd.type === 'textarea' || fd.type === 'image' ? 'full' : ''}>{fd.label}{fd.req && ' *'}
       {fd.type === 'select' ? <select required={fd.req} value={f[fd.key] || ''} onChange={e => setF({...f, [fd.key]: e.target.value})}><option value="">Select</option>{opts(fd).map(o => <option key={o.v} value={o.v}>{o.l}</option>)}</select>
         : fd.type === 'textarea' ? <textarea rows={3} value={f[fd.key] || ''} onChange={e => setF({...f, [fd.key]: e.target.value})}/>
         : fd.type === 'image' ? <div className="imgpick">{f[fd.key] ? <Avatar name="" url={f[fd.key]} size={56}/> : <span className="avatar ph" style={{width: 56, height: 56}}><Upload size={18}/></span>}
-          <input type="file" accept="image/*" onChange={e => e.target.files?.[0] && pick(fd.key, e.target.files[0])}/>{pct !== null && <small>{pct}%</small>}</div>
+          <input type="file" accept="image/*" onChange={e => e.target.files?.[0] && pick(fd.key, e.target.files[0], fd.uploadPurpose)}/>{pct !== null && <small>{pct}%</small>}</div>
         : <input required={fd.req} type={fd.type || 'text'} value={f[fd.key] || ''} onChange={e => setF({...f, [fd.key]: e.target.value})}/>}</label>)}
     {err && <div className="alert full">{err}</div>}
     <div className="full row"><button type="button" className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || pct !== null}>{busy ? <span className="spin"/> : 'Save'}</button></div></form></Modal>;

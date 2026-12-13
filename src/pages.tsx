@@ -3,9 +3,10 @@ import {Info, Users, Stethoscope, CalendarCheck, ShieldCheck, Check, X, Ban, Plu
 import {Hero, Story} from './cinema';
 import {Character, ProBanner, PatBanner, Celebrate, proAvatar, proChar, familyChar, familyAvatar} from './characters';
 import {EmailAuthProvider, reauthenticateWithCredential, updatePassword} from 'firebase/auth';
-import {auth, CLOUD, firebaseReady, ADMIN_EMAIL} from './firebase';
+import {getDocs, query, collection, where, deleteDoc, doc} from 'firebase/firestore';
+import {auth, CLOUD, firebaseReady, firestoreReady, firestore, ADMIN_EMAIL} from './firebase';
 import {getPhaseResults, runPhaseCheck, PhaseName, PhaseResult} from './status';
-import {Row, useList, useObject, str, num, fmt, fmtD, Pill, Avatar, Modal, Drawer, KV, Count, DataTable, Col, FormModal, Field, ReasonDialog, TypedConfirm, create, patch, del, put, log, notify, bookingId, uploadFile, exportCsv, Empty} from './lib';
+import {Row, useList, useObject, str, num, fmt, fmtD, Pill, Avatar, Modal, Drawer, KV, Count, DataTable, Col, FormModal, Field, ReasonDialog, TypedConfirm, create, patch, del, put, log, notify, emailNotify, bookingId, uploadFile, exportCsv, Empty, apiFetch} from './lib';
 
 export const CITIES = ['Lahore', 'Karachi', 'Islamabad', 'Rawalpindi'];
 export const PROFESSIONS = ['Doctor', 'Nurse', 'Physiotherapist', 'Midwife', 'Home Care Assistant', 'Other'];
@@ -16,13 +17,13 @@ const SPEC: Record<string, string[]> = {
   Midwife: ['Midwife'], 'Home Care Assistant': ['Home Care Assistant'], Other: ['Lab Assistant', 'Other']};
 export type Focus = {id: string; tick: number} | null;
 const INTRO: Record<string, {lead: string; tips: string[]}> = {
-  Overview: {lead: 'This is your live control room. Every number and chart reads straight from the Realtime Database, so it changes the moment a patient, professional or booking changes.', tips: ['Scroll the dark story section to see totals one by one.', 'Click any stat card to jump to that list.', 'Pending approvals are professionals waiting for your decision.']},
+  Overview: {lead: 'This is your live control room. Every number and chart reads straight from Firestore, so it changes the moment a patient, professional or booking changes.', tips: ['Scroll the dark story section to see totals one by one.', 'Click any stat card to jump to that list.', 'Pending approvals are professionals waiting for your decision.']},
   Professionals: {lead: 'Doctors, nurses and therapists who registered in the Professional app. Only APPROVED professionals are visible to patients.', tips: ['Open a row to see photo, documents and full status history.', 'Approve or Reject (a reason is required to reject). Rejected people can fix and re-apply.', 'Suspend hides a professional and flags their open bookings.', 'Use Export CSV to download the filtered list.']},
   Patients: {lead: 'People who signed up in the Patient app. Medical notes are only visible here, to the admin.', tips: ['Open a row to see family members and appointment history.', 'Suspend blocks sign-in; Delete is a soft delete and keeps booking history.']},
   Appointments: {lead: 'Every booking between a patient and a professional, with its full status timeline.', tips: ['Filter by status, professional or date range.', 'Cancel needs a reason and notifies both sides.', 'New appointment checks that the slot is free before saving.']},
   'Media Library': {lead: 'Images, video, PDF and other files stored on Cloudinary. Links are saved in the database so the apps can reuse them.', tips: ['Upload shows live progress.', 'Copy link gives the public Cloudinary URL.', 'Remove only deletes the library entry; delete the file itself from the Cloudinary dashboard.']},
   'Activity Log': {lead: 'An append-only record of what admins did, for accountability.', tips: ['Search by action or admin email, filter by type.', 'Export CSV to share an audit trail.']},
-  Settings: {lead: 'Your account, app texts and service connections.', tips: ['Changing the password asks for the current one first.', 'The disclaimer and emergency number are saved to the database for the apps to read.', 'Connections shows whether Firebase and Cloudinary keys were found in the environment.']}};
+  Settings: {lead: 'Your account, app texts and service connections.', tips: ['Changing the password asks for the current one first.', 'The disclaimer and emergency number are saved to Firestore and mirrored to the Realtime Database for the apps to read.', 'Setup & Integrations shows the live provider credential status.']}};
 function Intro({id}: {id: string}) {
   const k = `hc-intro-${id}`; const [open, setOpen] = useState(() => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } });
   const set = (v: boolean) => { setOpen(v); try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* storage unavailable */ } };
@@ -35,8 +36,8 @@ const Err = ({e}: {e: string}) => e ? <div className="alert">Database error: {e}
 
 /* ---------------- Dashboard ---------------- */
 export function Dashboard({go}: {go: (p: string, id?: string) => void}) {
-  const p = useList('professionals').items, pa = useList('patients').items, ap = useList('appointments').items, ac = useList('activity').items;
-  const [setup, setSetup] = useState<{ready?: boolean; firebaseAdminConfigured?: boolean} | null>(null);
+  const p = useList('professionals').items, pa = useList('patients').items, ap = useList('appointments').items, ac = useList('auditLogs').items;
+  const [setup, setSetup] = useState<{ready?: boolean; integrationsReady?: boolean; firebaseAdminConfigured?: boolean} | null>(null);
   useEffect(() => { fetch('/api/health').then(r => r.json()).then(setSetup).catch(() => { /* health banner is optional */ }); }, []);
   const today = new Date().toISOString().slice(0, 10);
   const days = Array.from({length: 7}, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return {k: d.toISOString().slice(0, 10), l: d.toLocaleDateString('en', {weekday: 'short'})}; });
@@ -52,7 +53,8 @@ export function Dashboard({go}: {go: (p: string, id?: string) => void}) {
     {n: ap?.length ?? 0, label: 'Appointments tracked', line: 'Every booking, confirmation and cancellation, in real time.', color: '#F5B73B'},
     {n: (ap || []).filter(a => a.status === 'COMPLETED').length, label: 'Visits completed', line: 'Care delivered at home, because care begins at home.', color: '#16A34A'}];
   return <div className="page"><Hero name="Admin" pending={pend.length} go={() => go('professionals')}/><Story items={story}/>
-    {setup && !setup.ready && <div className="intro" style={{marginTop: 12}}><span className="iicon"><ShieldCheck size={20}/></span><div><b>Phase 3 setup is pending</b><p>Run the protected initializer once to create the Firestore collections, real settings, counters and the role=admin claim.</p></div><button className="btn sm" onClick={() => go('integrations')}>Open setup</button></div>}
+    {setup && !setup.ready && <div className="intro" style={{marginTop: 12}}><span className="iicon"><ShieldCheck size={20}/></span><div><b>Production setup is pending</b><p>Run the protected initializer once to create the Firestore collections, real settings, counters and the role=admin claim.</p></div><button className="btn sm" onClick={() => go('integrations')}>Open setup</button></div>}
+    {setup?.ready && !setup.integrationsReady && <div className="intro" style={{marginTop: 12}}><span className="iicon"><ShieldCheck size={20}/></span><div><b>Provider credentials are not complete</b><p>Core backend is ready. Add the WhatsApp gateway key, EmailJS credentials and Cloudinary API key/secret in Setup to switch on live OTP, email and signed uploads.</p></div><button className="btn sm" onClick={() => go('integrations')}>Open integration setup</button></div>}
     <Head t="Overview" s="Live numbers. Every card updates in real time."/>
     <div className="stats">{cards.map((c, i) => <button key={c.l} className={`card stat ${c.w && c.v > 0 ? 'pulse' : ''}`} style={{animationDelay: `${i * 60}ms`}} onClick={() => go(c.to)}><span className="sicon"><c.i size={22}/></span><div><b><Count to={c.v}/></b><small>{c.l}</small></div></button>)}</div>
     <div className="three"><div className="card"><h3>Appointments, last 7 days</h3><div className="bars">{per.map((v, i) => <div key={i} className="bar"><span className="val">{v}</span><div className="fill" style={{height: `${(v / mx) * 100}%`, animationDelay: `${i * 70}ms`}}/><small>{days[i].l}</small></div>)}</div></div>
@@ -61,20 +63,37 @@ export function Dashboard({go}: {go: (p: string, id?: string) => void}) {
         <ul className="legend">{ents.map(([k, v], i) => <li key={k}><i style={{background: cols[i % 6]}}/>{k}<b>{v}</b></li>)}</ul></div>}</div>
       <div className="card"><div className="chead"><h3>Pending approvals</h3><button className="link" onClick={() => go('professionals')}>View all</button></div>
         {pend.length === 0 ? <Empty text="Nothing waiting for review."/> : <ul className="plist">{pend.slice(0, 5).map(x => <li key={x.id} onClick={() => go('professionals', x.id)}><Avatar name={str(x.fullName)} url={str(x.photoUrl)} size={36}/><div><b>{str(x.fullName)}</b><small>{str(x.specialty)} · {str(x.city)}</small></div><Pill s="PENDING"/></li>)}</ul>}</div></div>
-    <div className="card"><h3>Recent activity</h3>{!ac || ac.length === 0 ? <Empty text="No activity yet."/> : <ul className="feed">{[...ac].sort((a, b) => num(b.at) - num(a.at)).slice(0, 8).map(a => <li key={a.id}><span className="dot"/><div><p>{str(a.text)}</p><small>{fmt(a.at)} · {str(a.by)}</small></div></li>)}</ul>}</div></div>;
+    <div className="card"><h3>Recent activity</h3>{!ac || ac.length === 0 ? <Empty text="No activity yet."/> : <ul className="feed">{[...ac].sort((a, b) => num(b.at || b.createdAt) - num(a.at || a.createdAt)).slice(0, 8).map(a => <li key={a.id}><span className="dot"/><div><p>{str(a.summary || a.text || a.action)}</p><small>{fmt(a.at || a.createdAt)} · {str(a.by || a.actorEmail)}</small></div></li>)}</ul>}</div></div>;
 }
 
 /* ---------------- Professionals ---------------- */
 export async function changePro(r: Row, status: string, reason = '') {
-  const hist = Array.isArray(r.statusHistory) ? (r.statusHistory as object[]) : [];
-  await patch('professionals', r.id, {status, reason: reason || null, statusHistory: [...hist, {status, at: Date.now(), by: auth.currentUser?.email || '', reason}]});
-  const T: Record<string, [string, string]> = {APPROVED: ['You are live', 'Your profile is approved. Patients can now find you.'], REJECTED: ['Application rejected', `Reason: ${reason}`], SUSPENDED: ['Account suspended', `Reason: ${reason}`], PENDING: ['Under review', 'Your profile is back in the review queue.'], DELETED: ['Account removed', 'Your account was removed by the admin.']};
-  if (T[status]) await notify(r.id, T[status][0], T[status][1], `PRO_${status}`);
-  await log(`${str(r.fullName)} marked ${status}${reason ? ` (${reason})` : ''}`, 'professional');
-  if (status === 'SUSPENDED' || status === 'DELETED') { /* flag open appointments */
-    const {get, ref} = await import('firebase/database'); const {db} = await import('./firebase'); const s = await get(ref(db, 'appointments'));
-    const v = (s.val() || {}) as Record<string, Record<string, unknown>>;
-    await Promise.all(Object.entries(v).filter(([, a]) => a.professionalId === r.id && ['PENDING', 'CONFIRMED'].includes(str(a.status))).map(async ([id, a]) => { await patch('appointments', id, {proUnavailable: true}); if (a.patientId) await notify(str(a.patientId), 'Professional unavailable', 'Your professional is no longer available. Please rebook.', 'BOOKING_CANCELLED'); }));
+  return apiFetch('/api/admin/professional-status', 'POST', {uid: r.id, status, reason});
+}
+
+async function releaseSlots(appointmentId: string) {
+  try {
+    const snaps = await getDocs(query(collection(firestore, 'slotLocks'), where('appointmentId', '==', appointmentId)));
+    await Promise.all(snaps.docs.map(d => deleteDoc(d.ref).catch(() => undefined)));
+  } catch { /* slot locks are optional */ }
+}
+
+export async function openDoc(d: Record<string, unknown>) {
+  const win = window.open('', '_blank');
+  try {
+    const publicId = str(d.publicId || d.public_id);
+    if (publicId) {
+      const res = await apiFetch(`/api/admin/doc-url?publicId=${encodeURIComponent(publicId)}&resourceType=${encodeURIComponent(str(d.resourceType) || 'image')}${d.format ? `&format=${encodeURIComponent(str(d.format))}` : ''}`);
+      if (win) win.location.href = str((res as any).url);
+      else window.location.href = str((res as any).url);
+      return;
+    }
+    const url = str(d.url);
+    if (!url) throw new Error('This document has no stored file link.');
+    if (win) win.location.href = url; else window.location.href = url;
+  } catch (e) {
+    if (win) win.close();
+    alert((e as Error).message || 'Could not open the document.');
   }
 }
 const proFields: Field[] = [{key: 'photoUrl', label: 'Profile photo', type: 'image'}, {key: 'fullName', label: 'Full name', req: true}, {key: 'phone', label: 'Phone (+92...)', type: 'tel', req: true}, {key: 'email', label: 'Email', type: 'email'},
@@ -113,7 +132,7 @@ export function Professionals({focus}: {focus: Focus}) {
       <div className="hero"><Avatar name={str(cur.fullName)} url={str(cur.photoUrl)} size={96} fallback={proAvatar(str(cur.profession))}/><div><Pill s={str(cur.status)}/>{!!cur.reason && <p className="note">Reason: {str(cur.reason)}</p>}</div><Character k={proChar(str(cur.profession))} height={150} ambient={false}/></div>
       <div className="kvs"><KV k="Phone" v={str(cur.phone)}/><KV k="Email" v={str(cur.email)}/><KV k="Gender" v={str(cur.gender)}/><KV k="Age" v={str(cur.age)}/><KV k="Profession" v={str(cur.profession)}/><KV k="Licence no." v={str(cur.licenseNo)}/><KV k="Experience" v={`${num(cur.experienceYears)} years`}/><KV k="Work mode" v={str(cur.workMode)}/><KV k="Fee" v={cur.feePKR ? `PKR ${num(cur.feePKR)}` : 'Fee on Visit'}/><KV k="Rating" v={`${num(cur.avgRating).toFixed(1)} (${num(cur.totalRatings)})`}/><KV k="Registered" v={fmt(cur.createdAt)}/></div>
       {!!cur.bio && <><h4>Bio</h4><p>{str(cur.bio)}</p></>}
-      <h4>Documents</h4>{Array.isArray(cur.documents) && cur.documents.length ? <ul className="docs">{(cur.documents as Record<string, unknown>[]).map((d, i) => <li key={i}><FileCheck2 size={18}/><span>{str(d.type)} · {str(d.fileName)}</span>{!!d.url && <a href={str(d.url)} target="_blank" rel="noreferrer">View</a>}</li>)}</ul> : <p className="muted">No documents uploaded.</p>}
+      <h4>Documents</h4>{Array.isArray(cur.documents) && cur.documents.length ? <ul className="docs">{(cur.documents as Record<string, unknown>[]).map((d, i) => <li key={i}><FileCheck2 size={18}/><span>{str(d.type)} · {str(d.fileName)}</span>{(!!d.url || !!d.publicId) && <button className="link" onClick={() => openDoc(d)}>View</button>}</li>)}</ul> : <p className="muted">No documents uploaded.</p>}
       <h4>Status history</h4><ol className="timeline">{(Array.isArray(cur.statusHistory) ? (cur.statusHistory as Record<string, unknown>[]) : []).map((h, i) => <li key={i}><i/><div><b>{str(h.status)}</b><small>{fmt(h.at)} · {str(h.by) || 'system'}</small>{!!h.reason && <p>{str(h.reason)}</p>}</div></li>)}</ol></Drawer>}
     {form && <FormModal title={form === 'new' ? 'Add professional' : 'Edit professional'} fields={proFields} initial={form === 'new' ? {} : Object.fromEntries(proFields.map(f => [f.key, str(form[f.key])]))} onSave={save} onClose={() => setForm(null)}/>}
     {cele && <Celebrate name={cele} onDone={() => setCele(null)}/>}
@@ -131,7 +150,7 @@ export function Patients({focus}: {focus: Focus}) {
   const hist = (r: Row) => ap.filter(a => a.patientId === r.id || (!a.patientId && a.patientName === r.fullName));
   const rows = (items || []).filter(r => r.status !== 'DELETED' && (!st || r.status === st) && [r.fullName, r.phone, r.city].some(v => str(v).toLowerCase().includes(q.toLowerCase())));
   const cur = (items || []).find(x => x.id === sel);
-  const setS = async (r: Row, s: string) => { await patch('patients', r.id, {status: s}); await log(`Patient ${str(r.fullName)} marked ${s}`, 'patient'); };
+  const setS = async (r: Row, s: string, reason = '') => { await apiFetch('/api/admin/patient-status', 'POST', {uid: r.id, status: s, reason}); };
   const cols: Col[] = [{key: 'n', label: 'Patient', sort: r => str(r.fullName), render: r => <div className="who"><Avatar name={str(r.fullName)} url={str(r.avatarUrl)} fallback={familyAvatar('', str(r.gender), num(r.age))}/><div><b>{str(r.fullName)}</b><small>{str(r.phone)}</small></div></div>},
     {key: 'a', label: 'Age', sort: r => num(r.age), render: r => str(r.age) || 'N/A'}, {key: 'g', label: 'Gender', render: r => str(r.gender) || 'N/A'}, {key: 'c', label: 'City', sort: r => str(r.city), render: r => str(r.city) || 'N/A'},
     {key: 'b', label: 'Bookings', sort: r => hist(r).length, render: r => hist(r).length}, {key: 'j', label: 'Joined', sort: r => num(r.createdAt), render: r => fmtD(r.createdAt)}, {key: 's', label: 'Status', render: r => <Pill s={str(r.status) || 'ACTIVE'}/>}];
@@ -150,7 +169,7 @@ export function Patients({focus}: {focus: Focus}) {
       <h4>Family members</h4>{cur.familyMembers && typeof cur.familyMembers === 'object' ? <ul className="docs">{Object.values(cur.familyMembers as Record<string, Record<string, unknown>>).map((m, i) => <li key={i}><Avatar name={str(m.name)} size={30} fallback={familyAvatar(str(m.relation), str(m.gender), num(m.age))}/><span>{str(m.name)} · {str(m.relation)} · {str(m.age)} yrs</span></li>)}</ul> : <p className="muted">None added.</p>}
       <h4>Appointment history</h4>{hist(cur).length === 0 ? <p className="muted">No appointments.</p> : <ul className="docs">{hist(cur).sort((a, b) => str(b.date).localeCompare(str(a.date))).map(a => <li key={a.id}><CalendarCheck size={18}/><span>{str(a.date)} {str(a.slotTime)} · {str(a.professionalName)}</span><Pill s={str(a.status)}/></li>)}</ul>}</Drawer>}
     {form && <FormModal title={form === 'new' ? 'Add patient' : 'Edit patient'} fields={patFields} initial={form === 'new' ? {} : Object.fromEntries(patFields.map(f => [f.key, str(form[f.key])]))} onSave={async d => { const data = {...d, age: num(d.age)}; if (form === 'new') { await create('patients', {...data, status: 'ACTIVE'}); await log(`Patient added: ${d.fullName}`, 'patient'); } else { await patch('patients', form.id, data); await log(`Patient updated: ${d.fullName}`, 'patient'); } }} onClose={() => setForm(null)}/>}
-    {dlg && <TypedConfirm title="Delete patient" word="DELETE" text={`${str(dlg.r.fullName)} will be removed. Appointment history is kept.`} onConfirm={async () => { await setS(dlg.r, 'DELETED'); setSel(null); }} onClose={() => setDlg(null)}/>}</div>;
+    {dlg && <TypedConfirm title="Delete patient" word="DELETE" text={`${str(dlg.r.fullName)} will be removed. Appointment history is kept.`} onConfirm={async () => { await setS(dlg.r, 'DELETED', 'Deleted by admin'); setSel(null); }} onClose={() => setDlg(null)}/>}</div>;
 }
 
 /* ---------------- Appointments ---------------- */
@@ -162,7 +181,10 @@ export function Appointments({focus}: {focus: Focus}) {
   const cur = (items || []).find(x => x.id === sel);
   const setS = async (r: Row, s: string, reason = '') => { const h = Array.isArray(r.statusHistory) ? (r.statusHistory as object[]) : [];
     await patch('appointments', r.id, {status: s, ...(s === 'CANCELLED' ? {cancelReason: reason, cancelledBy: 'ADMIN'} : {}), statusHistory: [...h, {status: s, at: Date.now(), by: auth.currentUser?.email || '', reason}]});
+    if (s === 'CANCELLED') await releaseSlots(r.id);
     for (const uid of [str(r.patientId), str(r.professionalId)].filter(Boolean)) await notify(uid, `Appointment ${s.toLowerCase()}`, `${str(r.bookingId)} on ${str(r.date)} ${str(r.slotTime)} is now ${s}.${reason ? ` Reason: ${reason}` : ''}`, `BOOKING_${s}`);
+    const ev = s === 'CONFIRMED' ? 'booking-confirmed' : s === 'CANCELLED' ? 'booking-cancelled' : s === 'DECLINED' ? 'appointment-declined' : '';
+    if (ev) await Promise.allSettled([emailNotify(ev, r.id, {recipientRole: 'patient', reason}), emailNotify(ev, r.id, {recipientRole: 'professional', reason})]);
     await log(`Appointment ${str(r.bookingId)} marked ${s}`, 'appointment'); };
   const cols: Col[] = [{key: 'b', label: 'Booking ID', sort: r => str(r.bookingId), render: r => <b className="mono">{str(r.bookingId) || r.id.slice(-6)}</b>}, {key: 'p', label: 'Patient', sort: r => str(r.patientName), render: r => str(r.patientName) || 'N/A'},
     {key: 'd', label: 'Professional', sort: r => str(r.professionalName), render: r => str(r.professionalName) || 'N/A'}, {key: 't', label: 'Date / Time', sort: r => `${str(r.date)} ${str(r.slotTime)}`, render: r => `${str(r.date)} ${str(r.slotTime)}`},
@@ -179,7 +201,7 @@ export function Appointments({focus}: {focus: Focus}) {
       <DataTable rows={rows} cols={cols} loading={items === null} onRow={r => setSel(r.id)} emptyText="No appointments match. Bookings made in the app appear here live." emptyArt={<Character k="father-app" height={270}/>}/></div>
     {cur && <Drawer title={str(cur.bookingId) || 'Appointment'} sub={`${str(cur.date)} · ${str(cur.slotTime)}`} onClose={() => setSel(null)} footer={<>
       {cur.status === 'PENDING' && <button className="btn sm" onClick={() => setS(cur, 'CONFIRMED')}><Check size={16}/>Confirm</button>}{cur.status === 'CONFIRMED' && <button className="btn sm" onClick={() => setS(cur, 'COMPLETED')}><Check size={16}/>Mark completed</button>}
-      {['PENDING', 'CONFIRMED'].includes(str(cur.status)) && <button className="btn sm ghost red" onClick={() => setDlg(cur)}><X size={16}/>Cancel appointment</button>}<button className="btn sm ghost red" onClick={async () => { if (confirm('Delete this appointment record permanently?')) { await del('appointments', cur.id); await log(`Appointment ${str(cur.bookingId)} deleted`, 'appointment'); setSel(null); } }}><Trash2 size={16}/>Delete</button></>}>
+      {['PENDING', 'CONFIRMED'].includes(str(cur.status)) && <button className="btn sm ghost red" onClick={() => setDlg(cur)}><X size={16}/>Cancel appointment</button>}<button className="btn sm ghost red" onClick={async () => { if (confirm('Delete this appointment record permanently?')) { await releaseSlots(cur.id); await del('appointments', cur.id); await log(`Appointment ${str(cur.bookingId)} deleted`, 'appointment'); setSel(null); } }}><Trash2 size={16}/>Delete</button></>}>
       <div className="hero"><Pill s={str(cur.status)}/>{!!cur.proUnavailable && <span className="pill warn"><i/>Professional unavailable</span>}</div>
       <div className="kvs"><KV k="Patient" v={str(cur.patientName)}/><KV k="Professional" v={str(cur.professionalName)}/><KV k="Specialty" v={str(cur.specialty)}/><KV k="For whom" v={cur.forWhom === 'FAMILY' ? `Family: ${str(cur.familyName)}` : 'Self'}/><KV k="Fee" v={cur.feePKR ? `PKR ${num(cur.feePKR)}` : 'On visit'}/><KV k="Created" v={fmt(cur.createdAt)}/></div>
       {!!cur.notes && <><h4>Notes</h4><p>{str(cur.notes)}</p></>}{!!cur.cancelReason && <><h4>Cancel reason</h4><p>{str(cur.cancelReason)}</p></>}
@@ -209,11 +231,14 @@ export function Media() {
 
 /* ---------------- Activity ---------------- */
 export function Activity() {
-  const {items, error} = useList('activity'); const [t, setT] = useState(''); const [q, setQ] = useState('');
-  const rows = (items || []).filter(a => (!t || a.type === t) && [a.text, a.by].some(v => str(v).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => num(b.at) - num(a.at));
-  const cols: Col[] = [{key: 'at', label: 'Time', sort: r => num(r.at), render: r => fmt(r.at)}, {key: 'by', label: 'Actor', sort: r => str(r.by), render: r => str(r.by) || 'system'}, {key: 'type', label: 'Type', sort: r => str(r.type), render: r => <span className="pill teal">{str(r.type)}</span>}, {key: 'text', label: 'Action', render: r => str(r.text)}];
-  return <div className="page"><Head t="Activity Log" s="Every admin action, newest first."><button className="btn sm ghost" onClick={() => exportCsv('activity', [{label: 'Time', get: r => fmt(r.at)}, {label: 'Actor', get: r => r.by}, {label: 'Type', get: r => r.type}, {label: 'Action', get: r => r.text}], rows)}><Download size={16}/>Export CSV</button></Head><Err e={error}/>
-    <div className="card"><div className="tools"><div className="field slim"><Search size={16}/><input placeholder="Search actions or actors" value={q} onChange={e => setQ(e.target.value)}/></div><select value={t} onChange={e => setT(e.target.value)}><option value="">All types</option>{['professional', 'patient', 'appointment', 'media', 'settings'].map(x => <option key={x}>{x}</option>)}</select></div>
+  const {items, error} = useList('auditLogs'); const [t, setT] = useState(''); const [q, setQ] = useState('');
+  const action = (r: Row) => str(r.summary || r.text || r.action);
+  const actor = (r: Row) => str(r.actorEmail || r.by) || 'system';
+  const when = (r: Row) => r.at || r.createdAt;
+  const rows = (items || []).filter(a => (!t || a.type === t) && [action(a), actor(a)].some(v => v.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => num(when(b)) - num(when(a)));
+  const cols: Col[] = [{key: 'at', label: 'Time', sort: r => num(when(r)), render: r => fmt(when(r))}, {key: 'by', label: 'Actor', sort: r => actor(r), render: r => actor(r)}, {key: 'type', label: 'Type', sort: r => str(r.type), render: r => <span className="pill teal">{str(r.type) || 'system'}</span>}, {key: 'text', label: 'Action', render: r => action(r)}];
+  return <div className="page"><Head t="Activity Log" s="Every admin and server action, newest first."><button className="btn sm ghost" onClick={() => exportCsv('activity', [{label: 'Time', get: r => fmt(when(r))}, {label: 'Actor', get: r => actor(r)}, {label: 'Type', get: r => r.type}, {label: 'Action', get: r => action(r)}], rows)}><Download size={16}/>Export CSV</button></Head><Err e={error}/>
+    <div className="card"><div className="tools"><div className="field slim"><Search size={16}/><input placeholder="Search actions or actors" value={q} onChange={e => setQ(e.target.value)}/></div><select value={t} onChange={e => setT(e.target.value)}><option value="">All types</option>{['professional', 'patient', 'appointment', 'media', 'settings', 'notification', 'otp', 'system'].map(x => <option key={x}>{x}</option>)}</select></div>
       <DataTable rows={rows} cols={cols} loading={items === null} emptyText="No activity recorded yet."/></div></div>;
 }
 
@@ -226,7 +251,7 @@ export function Settings() {
   async function changePw(e: FormEvent) { e.preventDefault(); setPm(null);
     if (pw.n.length < 8 || !/\d/.test(pw.n)) return setPm({ok: false, t: 'New password needs at least 8 characters and one number.'}); if (pw.n !== pw.c) return setPm({ok: false, t: 'Passwords do not match.'});
     try { const u = auth.currentUser!; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pw.cur)); await updatePassword(u, pw.n); await log('Admin password changed', 'settings'); setPm({ok: true, t: 'Password updated.'}); setPw({cur: '', n: '', c: ''}); } catch { setPm({ok: false, t: 'Current password is incorrect, or sign in again and retry.'}); } }
-  const conn = [['Firebase Authentication', firebaseReady], ['Realtime Database', firebaseReady], ['Cloudinary cloud name', !!CLOUD.name], ['Cloudinary upload preset', !!CLOUD.preset]] as [string, boolean][];
+  const conn = [['Firebase Authentication', firebaseReady], ['Firestore (primary data)', firestoreReady], ['Realtime Database (live mirror)', firebaseReady], ['Cloudinary cloud name', !!CLOUD.name]] as [string, boolean][];
   async function checkPhase(name: PhaseName) { setRunning(name); const result = await runPhaseCheck(name); setPhase(getPhaseResults()); setRunning(''); return result; }
   return <div className="page"><Head t="Settings" s="Account, app content and connections."/>
     <div className="two2"><div className="card"><div className="cardchar"><Character k="grandfather-secure" height={150} ambient={false}/></div><h3>Admin account</h3><div className="kvs one"><KV k="Email" v={auth.currentUser?.email}/><KV k="Allowed admin" v={ADMIN_EMAIL}/></div>
@@ -235,6 +260,6 @@ export function Settings() {
     <div className="card"><h3>App content</h3><form className="grid1" onSubmit={saveApp}><label>Emergency number<input value={f.emergencyNumber || ''} onChange={e => setF({...f, emergencyNumber: e.target.value})} placeholder="1122"/></label>
       <label>Disclaimer (English)<textarea rows={3} value={f.disclaimerEn || ''} onChange={e => setF({...f, disclaimerEn: e.target.value})}/></label><label>Disclaimer (Urdu)<textarea rows={3} dir="rtl" value={f.disclaimerUr || ''} onChange={e => setF({...f, disclaimerUr: e.target.value})}/></label>
       <label>Maintenance message (optional)<input value={f.maintenanceMessage || ''} onChange={e => setF({...f, maintenanceMessage: e.target.value})}/></label><div className="row l"><button className="btn">Save settings</button>{saved && <span className="pill ok"><i/>{saved}</span>}</div></form></div></div>
-    <div className="card phase-card" style={{marginTop: 16}}><div className="chead"><div><h3>Phase health checks</h3><p className="muted">Run real checks from this signed-in admin session. A not-verified result is never presented as a pass.</p></div><span className="pill teal"><i/>Live</span></div>{(['Phase 1', 'Phase 2', 'Phase 3'] as const).map(name => { const r = phase[name]; return <div className="phase-row" key={name}><div className="phase-title"><span className={`phase-dot ${r.state.toLowerCase().replace(' ', '-')}`}/><div><b>{name}</b><small>{r.message}</small>{r.detail && <small>{r.detail}</small>}</div></div><div className="row nm"><Pill s={r.state}/><button className="btn sm ghost" disabled={!!running} onClick={() => checkPhase(name)}>{running === name ? <span className="spin"/> : 'Run check'}</button></div></div>; })}</div>
+    <div className="card phase-card" style={{marginTop: 16}}><div className="chead"><div><h3>Phase health checks</h3><p className="muted">Run real checks from this signed-in admin session. A not-verified result is never presented as a pass.</p></div><span className="pill teal"><i/>Live</span></div>{(['Phase 1', 'Phase 2', 'Phase 3', 'Phase 4', 'Phase 5'] as const).map(name => { const r = phase[name]; return <div className="phase-row" key={name}><div className="phase-title"><span className={`phase-dot ${r.state.toLowerCase().replace(' ', '-')}`}/><div><b>{name}</b><small>{r.message}</small>{r.detail && <small>{r.detail}</small>}</div></div><div className="row nm"><Pill s={r.state}/><button className="btn sm ghost" disabled={!!running} onClick={() => checkPhase(name)}>{running === name ? <span className="spin"/> : 'Run check'}</button></div></div>; })}</div>
     <div className="card" style={{marginTop: 16}}><h3>Connections</h3>{conn.map(([k, ok]) => <div className="srow" key={k}><span>{k}</span><Pill s={ok ? 'APPROVED' : 'REJECTED'}/><b>{ok ? 'Configured' : 'Missing. Add in environment variables'}</b></div>)}</div></div>;
 }
