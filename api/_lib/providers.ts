@@ -208,12 +208,17 @@ export function cloudinarySignedUpload(params: Record<string, string | number>, 
   return cloudinarySignature(params, apiSecret);
 }
 
-export function cloudinaryPrivateDownloadUrl(publicId: string, opts: {resourceType?: string; format?: string; cloudName: string; apiKey: string; apiSecret: string}) {
+export function cloudinaryPrivateDownloadUrl(publicId: string, opts: {resourceType?: string; format?: string; deliveryType?: string; cloudName: string; apiKey: string; apiSecret: string}) {
   const resourceType = ['image', 'video', 'raw'].includes(String(opts.resourceType)) ? String(opts.resourceType) : 'image';
+  const deliveryType = ['upload', 'authenticated', 'private'].includes(String(opts.deliveryType)) ? String(opts.deliveryType) : 'upload';
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = cloudinarySignature({public_id: publicId, timestamp}, opts.apiSecret);
+  const params: Record<string, string | number> = {public_id: publicId, timestamp};
+  if (deliveryType !== 'upload') params.type = deliveryType;
+  if (opts.format) params.format = opts.format;
+  const signature = cloudinarySignature(params, opts.apiSecret);
   const query = new URLSearchParams({public_id: publicId, timestamp: String(timestamp), signature, api_key: opts.apiKey});
   if (opts.format) query.set('format', opts.format);
+  if (deliveryType !== 'upload') query.set('type', deliveryType);
   return {
     url: `https://api.cloudinary.com/v1_1/${encodeURIComponent(opts.cloudName)}/${resourceType}/download?${query.toString()}`,
     expiresAt: Date.now() + 5 * 60 * 1000,

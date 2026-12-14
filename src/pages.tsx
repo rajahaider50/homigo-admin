@@ -83,7 +83,10 @@ export async function openDoc(d: Record<string, unknown>) {
   try {
     const publicId = str(d.publicId || d.public_id);
     if (publicId) {
-      const res = await apiFetch(`/api/admin/doc-url?publicId=${encodeURIComponent(publicId)}&resourceType=${encodeURIComponent(str(d.resourceType) || 'image')}${d.format ? `&format=${encodeURIComponent(str(d.format))}` : ''}`);
+      const qs = new URLSearchParams({publicId, resourceType: str(d.resourceType) || 'image'});
+      if (d.format) qs.set('format', str(d.format));
+      if (d.deliveryType || d.type === 'authenticated') qs.set('deliveryType', str(d.deliveryType || d.type || 'upload'));
+      const res = await apiFetch(`/api/admin/doc-url?${qs.toString()}`);
       if (win) win.location.href = str((res as any).url);
       else window.location.href = str((res as any).url);
       return;
@@ -235,10 +238,15 @@ export function Activity() {
   const action = (r: Row) => str(r.summary || r.text || r.action);
   const actor = (r: Row) => str(r.actorEmail || r.by) || 'system';
   const when = (r: Row) => r.at || r.createdAt;
-  const rows = (items || []).filter(a => (!t || a.type === t) && [action(a), actor(a)].some(v => v.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => num(when(b)) - num(when(a)));
-  const cols: Col[] = [{key: 'at', label: 'Time', sort: r => num(when(r)), render: r => fmt(when(r))}, {key: 'by', label: 'Actor', sort: r => actor(r), render: r => actor(r)}, {key: 'type', label: 'Type', sort: r => str(r.type), render: r => <span className="pill teal">{str(r.type) || 'system'}</span>}, {key: 'text', label: 'Action', render: r => action(r)}];
-  return <div className="page"><Head t="Activity Log" s="Every admin and server action, newest first."><button className="btn sm ghost" onClick={() => exportCsv('activity', [{label: 'Time', get: r => fmt(when(r))}, {label: 'Actor', get: r => actor(r)}, {label: 'Type', get: r => r.type}, {label: 'Action', get: r => action(r)}], rows)}><Download size={16}/>Export CSV</button></Head><Err e={error}/>
-    <div className="card"><div className="tools"><div className="field slim"><Search size={16}/><input placeholder="Search actions or actors" value={q} onChange={e => setQ(e.target.value)}/></div><select value={t} onChange={e => setT(e.target.value)}><option value="">All types</option>{['professional', 'patient', 'appointment', 'media', 'settings', 'notification', 'otp', 'system'].map(x => <option key={x}>{x}</option>)}</select></div>
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const rows = (items || []).filter(a => {
+    const d = fmtD(when(a));
+    return (!t || a.type === t) && (!from || d >= from) && (!to || d <= to) && [action(a), actor(a), str(a.targetId), str(a.targetType)].some(v => v.toLowerCase().includes(q.toLowerCase()));
+  }).sort((a, b) => num(when(b)) - num(when(a)));
+  const cols: Col[] = [{key: 'at', label: 'Time', sort: r => num(when(r)), render: r => fmt(when(r))}, {key: 'by', label: 'Actor', sort: r => actor(r), render: r => actor(r)}, {key: 'type', label: 'Type', sort: r => str(r.type), render: r => <span className="pill teal">{str(r.type) || 'system'}</span>}, {key: 'target', label: 'Target', render: r => str(r.targetType) ? <span>{str(r.targetType)}{str(r.targetId) ? <small className="muted"> · {str(r.targetId).slice(0, 8)}</small> : ''}</span> : <span className="muted">—</span>}, {key: 'text', label: 'Action', render: r => action(r)}];
+  return <div className="page"><Head t="Activity Log" s="Every admin and server action, newest first. Read-only audit trail."><button className="btn sm ghost" onClick={() => exportCsv('activity', [{label: 'Time', get: r => fmt(when(r))}, {label: 'Actor', get: r => actor(r)}, {label: 'Type', get: r => r.type}, {label: 'Target', get: r => `${str(r.targetType)} ${str(r.targetId)}`.trim()}, {label: 'Action', get: r => action(r)}], rows)}><Download size={16}/>Export CSV</button></Head><Err e={error}/>
+    <div className="card"><div className="tools"><div className="field slim"><Search size={16}/><input placeholder="Search actions, actors, targets" value={q} onChange={e => setQ(e.target.value)}/></div><select value={t} onChange={e => setT(e.target.value)}><option value="">All types</option>{['professional', 'patient', 'appointment', 'media', 'settings', 'notification', 'otp', 'system'].map(x => <option key={x}>{x}</option>)}</select><input type="date" value={from} onChange={e => setFrom(e.target.value)}/><input type="date" value={to} onChange={e => setTo(e.target.value)}/></div>
       <DataTable rows={rows} cols={cols} loading={items === null} emptyText="No activity recorded yet."/></div></div>;
 }
 

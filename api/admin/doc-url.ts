@@ -21,6 +21,7 @@ export default async function handler(req: any, res: any) {
       apiSecret: config.apiSecret,
       resourceType: q(req.query?.resourceType || req.query?.resource_type || 'image'),
       format: q(req.query?.format),
+      deliveryType: q(req.query?.deliveryType || req.query?.type || 'upload') || 'upload',
     });
     json(res, 200, {ok: true, publicId, url: signed.url, expiresAt: signed.expiresAt});
   } catch (e) {
