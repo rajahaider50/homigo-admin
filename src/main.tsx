@@ -3,6 +3,7 @@ import App from './App';
 import './styles/tokens.css';
 import './styles.css';
 import './release-fixes.css';
+import './mobile.css';
 
 window.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
