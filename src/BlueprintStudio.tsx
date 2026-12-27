@@ -61,7 +61,7 @@ const SCREENS: ScreenSpec[] = [
     specs: [
       {n: 1, title: 'AnimatedLogo Stage', kind: 'MOTION', desc: 'Six cut-out PNG layers assemble on load, then breathe with subtle heartbeat and cursor parallax.', action: 'Respects prefers-reduced-motion', top: '28%', left: '34%'},
       {n: 2, title: 'Role-Gated Auth', kind: 'SECURITY', desc: 'Verifies ADMIN_EMAIL or role=admin custom claim after Firebase sign-in; auto signs out others.', action: '5 wrong tries lock for 30s', top: '62%', left: '74%'},
-      {n: 3, title: 'Blueprint Shortcut', kind: 'DOCS', desc: 'Gives instant access to every Desktop/Android preview and the downloadable 16-page PDF.', action: 'No login required to inspect', top: '80%', left: '74%'},
+      {n: 3, title: 'Blueprint Shortcut', kind: 'DOCS', desc: 'Gives instant access to every Desktop/Android preview and the downloadable 74-page 105-screen PDF.', action: 'No login required to inspect', top: '80%', left: '74%'},
     ],
   },
   {
@@ -368,18 +368,18 @@ export default function BlueprintStudio({onBack}: {onBack?: () => void}) {
           <img src="/logo-icon.png" alt="Homigo Care" className="bp-logo-mark" />
           <div>
             <h1>UI/UX Blueprint &amp; PDF Studio</h1>
-            <p>12 Desktop &amp; Android screens · 16-page A3 specification</p>
+            <p>105 Real Source Screens (43 Admin · 24 Pro · 38 Patient) · 74-page A3 vector PDF</p>
           </div>
         </div>
         <div className="bp-topbar-r">
           <PWAInstallButton />
           <a
             href="/Homigo-Care-UI-UX-Design-System.pdf"
-            download="Homigo-Care-UI-UX-Design-System.pdf"
+            download="Homigo-Care-105-Screens-UI-UX.pdf"
             className="btn sm"
           >
             <Download size={16} />
-            <span>Download PDF (13 MB)</span>
+            <span>Download 74-Page PDF (26 MB)</span>
           </a>
         </div>
       </div>
@@ -676,11 +676,11 @@ export default function BlueprintStudio({onBack}: {onBack?: () => void}) {
           </button>
           <a
             href="/Homigo-Care-UI-UX-Design-System.pdf"
-            download="Homigo-Care-UI-UX-Design-System.pdf"
+            download="Homigo-Care-105-Screens-UI-UX.pdf"
             className="btn sm"
           >
             <Download size={16} />
-            <span>Download Full 16-Page A3 PDF</span>
+            <span>Download Full 74-Page A3 PDF (105 Screens)</span>
           </a>
         </div>
       </div>
